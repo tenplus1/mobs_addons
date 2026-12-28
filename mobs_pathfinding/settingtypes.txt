@@ -1,6 +1,9 @@
 # Enable companion pathfinding for Mobs Redo monsters.
 mobs_pathfinding_enable (Enable monster pathfinding) bool true
 
+# Let chasing monsters open closed wooden doors and similar unlocked doors.
+mobs_pathfinding_open_doors (Open closed doors) bool true
+
 # How far, in nodes, a search may travel from the monster.
 mobs_pathfinding_search_range (Path search range) int 22 8 48
 

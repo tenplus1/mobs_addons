@@ -23,7 +23,7 @@ Example:
 
 `--reload` stops the server after the scenario, starts it again on the same world, reconnects the client, and writes `mob_log_reload.csv`. `--pathfinding` copies `mobs_pathfinding` into the test world. `--no-stamina` leaves `mobs_stamina` out.
 
-Pathfinding scenarios live in `.harness/scenarios/` (`stairs_full`, `stairs_node`, `far_stairs`, `wall`, `opening`, `decor`, `narrow_gap`, `flat`, `pillar`, `chase_both`). Run the whole suite and print pass/fail with:
+Pathfinding scenarios live in `.harness/scenarios/` (`stairs_full`, `stairs_node`, `far_stairs`, `wall`, `opening`, `decor`, `narrow_gap`, `flat`, `pillar`, `chase_both`, `door_closed`, `door_disabled`, `door_locked`, `door_too_small`, `opening_offcenter`). Run the whole suite and print pass/fail with:
 
     .harness/run_suite.sh baseline
     .harness/run_suite.sh pathfinding
@@ -39,6 +39,7 @@ One item per line:
 
     player_name tester
     map <name>                     coded test map (flat, stairs_full, stairs_node, ...)
+    setting <name> <value>         extra server setting for this scenario
     spawn <entity> <x> <y> <z>      mob placed at the start (spawn above the ground, e.g. y 1.6)
     player_pos <x> <y> <z>         place the player after join
     wait_player <seconds>          wait until the player joins
@@ -49,11 +50,11 @@ One item per line:
 
 ## Log columns
 
-time, id, entity, type, x, y, z, moved_speed (distance moved since previous log / time), velocity (horizontal speed), mob_state, stamina_state, stamina, run_velocity, base_run, attack (target), px, py, pz, pathing, event
+time, id, entity, type, x, y, z, moved_speed (distance moved since previous log / time), velocity (horizontal speed), mob_state, stamina_state, stamina, run_velocity, base_run, attack (target), px, py, pz, pathing, door_node, door_open, event
 
 ## Notes
 
 - Damage is enabled because Mobs Redo only targets players when damage is enabled. The test sets spawned monsters' damage to 0, marks the test player immortal, and places the player after join so a late map build cannot cause fall damage.
 - `.harness/analyze_path.py` prints pass/fail for each pathfinding scenario from the live logs.
 - Spawned test monsters have attack_animals and light_damage turned off so they chase the player.
-- Server shuts down with SIGINT at the end; server and client are stopped by the script.
+- Server shuts down with SIGINT at the end; the script waits for the server process to exit and for port 30150 to be free before the next scenario starts.

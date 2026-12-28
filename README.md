@@ -10,7 +10,7 @@ The repository is a Luanti modpack (`modpack.conf` at the root), so it can be cl
 | --- | --- |
 | [`mobs_stamina`](mobs_stamina/) | Gives Mobs Redo monsters a stamina pool so they can sprint while chasing a player and slow down when winded. |
 | [`mobs_health`](mobs_health/) | Lets an admin set Mobs Redo monster health per species for one world, and spawn a single monster with chosen health. |
-| [`mobs_pathfinding`](mobs_pathfinding/) | Lets Mobs Redo monsters walk around walls and climb stairs or ledges to reach a player. |
+| [`mobs_pathfinding`](mobs_pathfinding/) | Lets Mobs Redo monsters walk around walls, open unlocked doors, and climb stairs or ledges to reach a player. |
 
 ## Install
 

@@ -7,7 +7,8 @@ Usage:
 
 test-name is one of:
   stairs_full, stairs_full_neg, stairs_full_side, stairs_node, stairs_node_neg,
-  far_stairs, wall, opening, decor, narrow_gap, flat, pillar, chase_both
+  far_stairs, wall, opening, decor, narrow_gap, flat, pillar, chase_both,
+  door_closed, door_disabled, door_locked, door_too_small, opening_offcenter
 """
 import csv
 import os
@@ -178,7 +179,7 @@ def analyze(path, test):
                 float(last["y"]), dist_xz(last), max(float(r["y"]) for r in window))
         return result
 
-    if test in ("wall", "opening", "decor", "narrow_gap"):
+    if test in ("wall", "opening", "decor", "narrow_gap", "opening_offcenter"):
         t, row = first_reach(window, lambda r: reached_player(r, 2.8, 1.8))
         if t is not None:
             result["pass"] = True
@@ -187,6 +188,33 @@ def analyze(path, test):
         else:
             last = window[-1]
             result["detail"] = "ended dist=%.2f x=%.2f z=%.2f" % (dist_xz(last), float(last["x"]), float(last["z"]))
+        return result
+
+    if test == "door_closed":
+        opened = any((r.get("door_open") or "") == "1" for r in window)
+        crossed = any(float(r["x"]) >= 4.6 for r in window)
+        t, row = first_reach(window, lambda r: reached_player(r, 2.8, 1.8))
+        if t is not None and opened and crossed:
+            result["pass"] = True
+            result["time"] = t - start
+            result["detail"] = "opened door and reached player dist=%.2f" % dist_xz(row)
+        else:
+            last = window[-1]
+            result["detail"] = "reach=%s opened=%s crossed=%s ended x=%.2f dist=%.2f" % (
+                "yes" if t else "no", "yes" if opened else "no", "yes" if crossed else "no",
+                float(last["x"]), dist_xz(last))
+        return result
+
+    if test in ("door_disabled", "door_locked", "door_too_small"):
+        opened = any((r.get("door_open") or "") == "1" for r in window)
+        crossed = any(float(r["x"]) >= 4.6 for r in window)
+        last = window[-1]
+        ok = (not opened) and (not crossed)
+        result["pass"] = ok
+        result["time"] = float(last["time"]) - start
+        result["detail"] = "opened=%s crossed=%s ended x=%.2f door=%s" % (
+            "yes" if opened else "no", "yes" if crossed else "no",
+            float(last["x"]), last.get("door_node") or "")
         return result
 
     if test == "flat":
@@ -252,6 +280,8 @@ def main():
             "stairs_full", "stairs_full_neg", "stairs_full_side",
             "stairs_node", "stairs_node_neg", "far_stairs",
             "wall", "opening", "decor", "narrow_gap", "flat", "pillar", "chase_both",
+            "door_closed", "door_disabled", "door_locked", "door_too_small",
+            "opening_offcenter",
         ]
         failed = 0
         for test in tests:

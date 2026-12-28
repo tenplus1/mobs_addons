@@ -8,6 +8,8 @@
 # Everything for a run goes in runs/<run-name>/ (world, logs, mob_log.csv).
 set -u
 
+export PATH="/usr/games:/usr/local/games:${PATH:-}"
+
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(dirname "$SCRIPT_DIR")
 SCENARIO=${1:?scenario file}
@@ -79,6 +81,19 @@ if [ -n "$USE_PATHFINDING" ]; then
 fi
 cp -r "$ROOT/.harness/stamina_test" "$RUNDIR/world/worldmods/stamina_test"
 [ -f "$ROOT/.harness/extra_settings.conf" ] && cp "$ROOT/.harness/extra_settings.conf" "$RUNDIR/extra.conf"
+# Scenario files may set server options with: setting <name> <value>
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in
+    setting\ *)
+      rest=${line#setting }
+      name=${rest%% *}
+      value=${rest#* }
+      if [ -n "$name" ] && [ -n "$value" ] && [ "$value" != "$rest" ]; then
+        printf '%s = %s\n' "$name" "$value" >> "$RUNDIR/extra.conf"
+      fi
+      ;;
+  esac
+done < "$SCENARIO"
 
 cp "$SCENARIO" "$RUNDIR/world/harness/scenario.txt"
 
@@ -108,17 +123,86 @@ default_privs = interact, shout, fly, fast, noclip
 EOF
 [ -f "$RUNDIR/extra.conf" ] && cat "$RUNDIR/extra.conf" >> "$RUNDIR/server.conf"
 
+port_in_use() {
+  if command -v ss >/dev/null 2>&1; then
+    ss -H -ltn "sport = :$PORT" 2>/dev/null | grep -q .
+    return $?
+  fi
+  if command -v fuser >/dev/null 2>&1; then
+    fuser "$PORT/tcp" >/dev/null 2>&1
+    return $?
+  fi
+  python3 - "$PORT" <<'PY'
+import socket, sys
+port = int(sys.argv[1])
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+try:
+    s.bind(("127.0.0.1", port))
+except OSError:
+    sys.exit(0)
+sys.exit(1)
+PY
+}
+
+wait_for_port_free() {
+  local i
+  for i in $(seq 1 50); do
+    if ! port_in_use; then
+      return 0
+    fi
+    sleep 0.2
+  done
+  echo "port $PORT still in use" >&2
+  return 1
+}
+
+wait_for_pid_exit() {
+  local pid=$1
+  local i
+  [ -n "$pid" ] || return 0
+  for i in $(seq 1 40); do
+    kill -0 "$pid" 2>/dev/null || return 0
+    sleep 0.25
+  done
+  return 1
+}
+
+stop_pid() {
+  local pid=$1
+  local sig=${2:-TERM}
+  [ -n "$pid" ] || return 0
+  kill -0 "$pid" 2>/dev/null || return 0
+  kill "-$sig" "$pid" 2>/dev/null || true
+  if ! wait_for_pid_exit "$pid"; then
+    kill -KILL "$pid" 2>/dev/null || true
+    wait_for_pid_exit "$pid" || true
+  fi
+  wait "$pid" 2>/dev/null || true
+}
+
+stop_server() {
+  if [ -n "${SERVER_PID:-}" ]; then
+    stop_pid "$SERVER_PID" INT
+    SERVER_PID=
+  fi
+  wait_for_port_free || true
+}
+
 cleanup() {
-  [ -n "${CLIENT_PID:-}" ] && kill $CLIENT_PID 2>/dev/null
-  [ -n "${SERVER_PID:-}" ] && kill $SERVER_PID 2>/dev/null
-  [ -n "${XVFB_PID:-}" ] && kill $XVFB_PID 2>/dev/null
-  sleep 1
-  pkill -f "Xvfb $DISPLAY_NUM " 2>/dev/null
+  [ -n "${CLIENT_PID:-}" ] && stop_pid "$CLIENT_PID" TERM
+  CLIENT_PID=
+  stop_server
+  [ -n "${XVFB_PID:-}" ] && stop_pid "$XVFB_PID" TERM
+  XVFB_PID=
+  pkill -f "Xvfb $DISPLAY_NUM " 2>/dev/null || true
+  wait_for_port_free || true
   return 0
 }
 trap cleanup EXIT
 
 start_server() {
+  wait_for_port_free
   "$SERVER_BIN" "${SERVER_ARGS[@]}" --world "$RUNDIR/world" --gameid minetest --config "$RUNDIR/server.conf" \
     --port $PORT --logfile "$1" > "$1.stdout" 2>&1 &
   SERVER_PID=$!
@@ -145,11 +229,9 @@ done
 cp "$RUNDIR/world/harness/mob_log.csv" "$RUNDIR/mob_log.csv" 2>/dev/null
 
 if [ "$RELOAD" = "--reload" ]; then
-  kill $CLIENT_PID 2>/dev/null; CLIENT_PID=
-  kill -INT $SERVER_PID 2>/dev/null
-  wait $SERVER_PID 2>/dev/null
-  SERVER_PID=
-  sleep 2
+  [ -n "${CLIENT_PID:-}" ] && stop_pid "$CLIENT_PID" TERM
+  CLIENT_PID=
+  stop_server
   # Log reloaded mobs: same scenario file is not reused; just record mobs for 8 seconds.
   printf 'player_name tester\nwait_player 5\nroute 8 0 1.5 0\n' > "$RUNDIR/world/harness/scenario.txt"
   rm -f "$RUNDIR/world/harness/done.txt"
@@ -163,9 +245,7 @@ if [ "$RELOAD" = "--reload" ]; then
     sleep 1
   done
   sleep 1
-  kill -INT $SERVER_PID 2>/dev/null
-  wait $SERVER_PID 2>/dev/null
-  SERVER_PID=
+  stop_server
   cp "$RUNDIR/world/harness/mob_log.csv" "$RUNDIR/mob_log_reload.csv" 2>/dev/null
 fi
 

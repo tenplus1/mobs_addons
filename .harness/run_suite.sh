@@ -36,5 +36,10 @@ run_one narrow_gap.txt narrow_gap
 run_one flat.txt flat
 run_one pillar.txt pillar
 run_one chase_both.txt chase_both
+run_one door_closed.txt door_closed
+run_one door_disabled.txt door_disabled
+run_one door_locked.txt door_locked
+run_one door_too_small.txt door_too_small
+run_one opening_offcenter.txt opening_offcenter
 
 python3 "$SCRIPT_DIR/analyze_path.py" --suite "$ROOT/$PREFIX"
