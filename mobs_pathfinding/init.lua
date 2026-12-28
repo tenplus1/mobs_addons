@@ -275,12 +275,25 @@ local function find_stand(cache, ix, iz, hint_y, step_up, drop, cb)
 	return best_y
 end
 
+local function node_looks_like_door(node, def)
+	if not node or node.name == "air" or node.name == "ignore" then return false end
+	if node.name == "doors:hidden" then return true end
+	if def and def.groups and (def.groups.door or 0) > 0 then return true end
+	local doors_mod = rawget(_G, "doors")
+	if doors_mod and doors_mod.registered_doors and doors_mod.registered_doors[node.name] then
+		return true
+	end
+	return false
+end
+
 local function column_has_openable_door(cache, x, z, hint_y)
 	if not open_doors then return false end
 	local y0 = floor(hint_y + 0.5)
-	local y
+	local y, node, def
 	for y = y0 - 1, y0 + 2 do
-		if door_can_open_at(cache, x, y, z) then
+		node = get_cached_node(cache, x, y, z)
+		def = node_def(node)
+		if node_looks_like_door(node, def) and door_can_open_at(cache, x, y, z) then
 			return true
 		end
 	end
