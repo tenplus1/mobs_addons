@@ -1,5 +1,7 @@
--- Mobs Pathfinding: lets Mobs Redo monsters walk around walls and climb
--- stairs or ledges to reach a player. Stock Mobs Redo is not modified.
+-- Mobs Pathfinding: lets Mobs Redo ground mobs walk around walls and climb
+-- stairs or ledges while attacking or following. Monsters and NPCs can open
+-- unlocked doors; animals walk through doorways that are already physically
+-- open. Stock Mobs Redo is not modified.
 
 local settings = core.settings
 
@@ -38,7 +40,14 @@ local START_OFFS = {
 -- When true, A* ignores the collision of unlockable upright doors so the
 -- search can test whether the mob fits through the doorway itself.
 local door_plan = false
+-- When true, the current mob may plan through and toggle unlockable doors.
+-- Monsters and NPCs can open doors; animals and other types cannot.
+local doors_ok = false
 local door_toggle_cooldown = 0.9
+
+local function mob_opens_doors(self)
+	return open_doors and (self.type == "monster" or self.type == "npc")
+end
 
 local function node_key(x, y, z)
 	return x .. "," .. y .. "," .. z
@@ -95,7 +104,7 @@ local function door_is_locked(x, y, z, node, def)
 end
 
 local function door_can_open_at(cache, x, y, z)
-	if not open_doors then return false end
+	if not doors_ok then return false end
 	local bx, by, bz, base = door_base(cache, x, y, z)
 	local def = node_def(base)
 	if not is_upright_door(base, def) then return false end
@@ -287,7 +296,7 @@ local function node_looks_like_door(node, def)
 end
 
 local function column_has_openable_door(cache, x, z, hint_y)
-	if not open_doors then return false end
+	if not doors_ok then return false end
 	local y0 = floor(hint_y + 0.5)
 	local y, node, def
 	for y = y0 - 1, y0 + 2 do
@@ -301,7 +310,7 @@ local function column_has_openable_door(cache, x, z, hint_y)
 end
 
 local function segment_has_openable_door(cache, x1, y1, z1, x2, y2, z2)
-	if not open_doors then return false end
+	if not doors_ok then return false end
 	local dx = x2 - x1
 	local dz = z2 - z1
 	local dist = sqrt(dx * dx + dz * dz)
@@ -324,7 +333,7 @@ end
 local function neighbor_stand(cache, nx, nz, hint_y, climb, drop, cb)
 	door_plan = false
 	local nstand = find_stand(cache, nx, nz, hint_y, climb, drop, cb)
-	if nstand or not open_doors then
+	if nstand or not doors_ok then
 		return nstand
 	end
 	if not column_has_openable_door(cache, nx, nz, hint_y) then
@@ -343,7 +352,7 @@ local function move_fits_with_doors(cache, x1, y1, z1, x2, y2, z2, cb)
 	if box_fits_move(cache, x1, y1, z1, x2, y2, z2, cb) then
 		return true, false
 	end
-	if not open_doors then
+	if not doors_ok then
 		return false, false
 	end
 	if not segment_has_openable_door(cache, x1, y1, z1, x2, y2, z2) then
@@ -499,6 +508,7 @@ local function find_path(self, start_pos, target_pos)
 	local cache = {}
 	local cb = mob_metrics(self)
 	local start_feet = feet_y(self, start_pos)
+	doors_ok = mob_opens_doors(self)
 	door_plan = false
 	local sx, sz, start_stand = resolve_start_cell(cache, start_pos, start_feet, cb)
 
@@ -614,6 +624,20 @@ local function chase_speed(self)
 		return math.max(speed, self.stamina_base_run)
 	end
 	return math.max(speed, math.min(run, speed > 0.2 and speed or run))
+end
+
+-- Following uses walk speed, matching Mobs Redo follow_target.
+local function follow_speed(self)
+	local vel = self.object:get_velocity()
+	local speed = 0
+	if vel then
+		speed = sqrt(vel.x * vel.x + vel.z * vel.z)
+	end
+	local walk = self.walk_velocity or 1
+	if speed > 0.2 then
+		return speed
+	end
+	return walk
 end
 
 local function advance_path(self, pos)
@@ -770,7 +794,7 @@ end
 -- Toggle an unlockable door only when its real collision blocks the walk.
 -- A physically open doorway is left alone, including a rotated _a door.
 local function open_doors_ahead(self, pos, wp, next_wp)
-	if not open_doors or not wp then return end
+	if not doors_ok or not wp then return end
 	local cache = {}
 	local cb = mob_metrics(self)
 	local feet = feet_y(self, pos)
@@ -803,9 +827,13 @@ local function steer_along_path(self, pos)
 	-- Face the current step immediately so Mobs Redo cannot keep walking at the player.
 	self:yaw_to_pos({x = wp.x, y = pos.y, z = wp.z}, 0, 0)
 
-	local speed = chase_speed(self)
-	self:set_velocity(speed)
-	self:set_animation("run")
+	if self.pf_mode == "follow" then
+		self:set_velocity(follow_speed(self))
+		self:set_animation("walk")
+	else
+		self:set_velocity(chase_speed(self))
+		self:set_animation("run")
+	end
 
 	local feet = feet_y(self, pos)
 	if wp.stand_y > feet + 0.45 and self.touching_ground
@@ -875,21 +903,111 @@ local function maybe_search(self, pos, target)
 	end
 end
 
+local function object_alive(obj)
+	if not obj or not obj.get_pos then return false end
+	if not obj:get_pos() then return false end
+	if obj.is_player and obj:is_player() then return true end
+	if obj.get_hp then
+		local hp = obj:get_hp()
+		if hp and hp <= 0 then return false end
+	end
+	if obj.get_luaentity then
+		local ent = obj:get_luaentity()
+		if not ent then return false end
+		if ent.health and ent.health <= 0 then return false end
+		if ent.state == "die" then return false end
+	end
+	return true
+end
+
+local function attack_target_pos(self)
+	if not object_alive(self.attack) then return nil end
+	return self.attack:get_pos()
+end
+
+-- Mobs Redo stores following as a player ObjectRef, a mob ObjectRef, or a
+-- mob table with .object.
+local function follow_target_pos(self)
+	local following = self.following
+	if not following then return nil end
+	if following.get_pos then
+		if not object_alive(following) then return nil end
+		return following:get_pos()
+	end
+	if following.object then
+		if not object_alive(following.object) then return nil end
+		return following.object:get_pos()
+	end
+	return nil
+end
+
+local function dist3(a, b)
+	local dx = a.x - b.x
+	local dy = a.y - b.y
+	local dz = a.z - b.z
+	return sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+local function clear_path_state(self)
+	self.pf_path = nil
+	self.pf_index = nil
+	self.pf_target = nil
+	self.pf_stuck = 0
+	self.pf_last = nil
+	self.pathfinding_state = ""
+	self.pf_mode = nil
+end
+
 local function pathfind_step(self, dtime)
 	if not enabled then return end
-	if self.type ~= "monster" then return end
 	if self.fly or self.swims then return end
-	if self.state ~= "attack" or not self.attack then return end
-	if not (self.attack.is_player and self.attack:is_player()) then return end
+	if self.order == "stand" or self.state == "die" then
+		if self.pf_path or (self.pathfinding_state and self.pathfinding_state ~= "") then
+			clear_path_state(self)
+		end
+		return
+	end
+
+	doors_ok = mob_opens_doors(self)
 
 	local pos = self.object:get_pos()
-	local target = self.attack:get_pos()
-	if not pos or not target then return end
+	if not pos then return end
+
+	local target = nil
+	local mode = nil
+	if self.state == "attack" and self.attack then
+		target = attack_target_pos(self)
+		mode = "attack"
+	elseif self.following and self.state ~= "runaway" then
+		target = follow_target_pos(self)
+		mode = "follow"
+	end
+
+	if not target then
+		if self.pf_path or (self.pathfinding_state and self.pathfinding_state ~= "") then
+			clear_path_state(self)
+		end
+		return
+	end
+
+	self.pf_mode = mode
+
+	-- Mobs Redo stops a follower inside reach. Hold that stop every step so
+	-- leftover walk speed cannot push the mob into the target.
+	if mode == "follow" then
+		local reach = self.reach or 3
+		if dist3(pos, target) < reach then
+			clear_path_state(self)
+			self:set_velocity(0)
+			self:set_animation("stand")
+			return
+		end
+	end
 
 	update_stuck(self, pos, dtime)
 
 	local clear = walk_is_clear(self, pos, target)
-	-- A stuck monster still searches even if the straight-line check looks clear.
+	-- A stuck mob still searches even if the straight-line check looks clear.
 	-- Blind chase can otherwise keep walking into a wall corner beside an opening.
 	if clear and abs(target.y - feet_y(self, pos)) <= 0.7
 	and (self.pf_stuck or 0) < stuck_time then
@@ -926,7 +1044,7 @@ local function pathfind_step(self, dtime)
 	end
 end
 
-local function wrap_monster(def)
+local function wrap_mob(def)
 	local original_on_step = def.on_step
 
 	def.on_step = function(self, dtime, moveresult)
@@ -948,7 +1066,7 @@ core.register_on_mods_loaded(function()
 	local count = 0
 	for name, def in pairs(core.registered_entities) do
 		if def.run_velocity and def.walk_velocity and def.set_velocity then
-			wrap_monster(def)
+			wrap_mob(def)
 			count = count + 1
 		end
 	end

@@ -48,7 +48,13 @@ end
 --   wait_player <seconds>
 --   mark <text>
 --   save
-local scenario = {spawns = {}, steps = {}, player_name = "tester", map = "flat"}
+--   wield <item>                     (player holds this item)
+--   follow player                    (spawned animals follow the player)
+--   attack_entity <entity>           (spawned monsters attack this entity)
+local scenario = {
+	spawns = {}, steps = {}, player_name = "tester", map = "flat",
+	follow_player = false, attack_entity = nil, wield = nil
+}
 
 local function load_scenario()
 	local text = read_file(dir .. "/scenario.txt") or ""
@@ -93,6 +99,12 @@ local function load_scenario()
 			table.insert(scenario.steps, {kind = "mark", text = string.sub(line, 6)})
 		elseif word == "save" then
 			table.insert(scenario.steps, {kind = "save"})
+		elseif word == "wield" then
+			scenario.wield = words[2]
+		elseif word == "follow" then
+			scenario.follow_player = (words[2] == "player")
+		elseif word == "attack_entity" then
+			scenario.attack_entity = words[2]
 		end
 	end
 end
@@ -136,6 +148,49 @@ mobs:register_mob("stamina_test:dummy_animal", {
 		{"default_grass.png"}, {"default_grass.png"}, {"default_grass.png"}},
 	walk_chance = 100,
 	view_range = 5,
+	water_damage = 0,
+	lava_damage = 0,
+	light_damage = 0,
+	fall_damage = 0
+})
+
+mobs:register_mob("stamina_test:follow_animal", {
+	type = "animal",
+	passive = true,
+	hp_min = 20,
+	hp_max = 20,
+	armor = 100,
+	walk_velocity = 2,
+	run_velocity = 3,
+	reach = 3,
+	collisionbox = {-0.35, -0.01, -0.35, 0.35, 0.9, 0.35},
+	visual = "cube",
+	textures = {{"default_grass.png"}, {"default_grass.png"}, {"default_grass.png"},
+		{"default_grass.png"}, {"default_grass.png"}, {"default_grass.png"}},
+	walk_chance = 100,
+	view_range = 24,
+	follow = "default:apple",
+	water_damage = 0,
+	lava_damage = 0,
+	light_damage = 0,
+	fall_damage = 0,
+	fear_height = 3
+})
+
+mobs:register_mob("stamina_test:stand_animal", {
+	type = "animal",
+	passive = true,
+	hp_min = 40,
+	hp_max = 40,
+	armor = 100,
+	walk_velocity = 1,
+	run_velocity = 1,
+	collisionbox = {-0.4, -0.01, -0.4, 0.4, 0.9, 0.4},
+	visual = "cube",
+	textures = {{"default_dirt.png"}, {"default_dirt.png"}, {"default_dirt.png"},
+		{"default_dirt.png"}, {"default_dirt.png"}, {"default_dirt.png"}},
+	walk_chance = 0,
+	view_range = 4,
 	water_damage = 0,
 	lava_damage = 0,
 	light_damage = 0,
@@ -344,7 +399,7 @@ local function build_map(name)
 		set_node(data, a, 4, 2, 5, air)
 	elseif name == "door_closed" or name == "door_disabled" or name == "door_locked"
 	or name == "door_too_small" or name == "door_rotated_closed"
-	or name == "door_rotated_open" then
+	or name == "door_rotated_open" or name == "door_open" then
 		-- Sealed room: the doorway at x=4, z=0 is the only way to the player.
 		fill_box(data, a, 4, 1, -6, 4, 3, 6, stone)
 		fill_box(data, a, -2, 1, -6, 10, 3, -6, stone)
@@ -407,7 +462,8 @@ place_map_doors = function(name)
 	door_watch = nil
 	if name ~= "door_closed" and name ~= "door_disabled" and name ~= "door_locked"
 	and name ~= "door_too_small" and name ~= "door_rotated_closed"
-	and name ~= "door_rotated_open" and name ~= "door_and_stairs" then
+	and name ~= "door_rotated_open" and name ~= "door_and_stairs"
+	and name ~= "door_open" then
 		return
 	end
 	local pos = {x = 4, y = 1, z = 0}
@@ -436,6 +492,11 @@ place_map_doors = function(name)
 	if name == "door_locked" then
 		meta:set_string("owner", "locker")
 	end
+	if name == "door_open" and doors and doors.door_toggle then
+		-- Toggle the same closed wooden door used by door_closed so the
+		-- doorway is physically open, not merely renamed.
+		doors.door_toggle(pos, core.get_node(pos), nil)
+	end
 	door_watch = pos
 end
 
@@ -445,9 +506,52 @@ local function keep_player_alive(p)
 	p:set_armor_groups({immortal = 1})
 end
 
+local function wield_if_needed(p)
+	if not p or not scenario.wield then return end
+	local stack = p:get_wielded_item()
+	if stack:get_name() ~= scenario.wield then
+		p:set_wielded_item(scenario.wield)
+	end
+end
+
+local function find_entity(name)
+	for _, obj in ipairs(core.get_objects_inside_radius({x = 0, y = 2, z = 0}, 80)) do
+		local ent = obj:get_luaentity()
+		if ent and ent.name == name then
+			return obj
+		end
+	end
+	return nil
+end
+
+local function start_follow()
+	local p = player()
+	if not p or not scenario.follow_player then return end
+	wield_if_needed(p)
+	for _, obj in ipairs(core.get_objects_inside_radius({x = 0, y = 2, z = 0}, 80)) do
+		local ent = obj:get_luaentity()
+		if ent and ent.type == "animal" then
+			ent.following = p
+		end
+	end
+end
+
 local function start_monster_chase()
 	local p = player()
 	if not p then return end
+	if scenario.attack_entity then
+		local target = find_entity(scenario.attack_entity)
+		if not target then return end
+		for _, obj in ipairs(core.get_objects_inside_radius({x = 0, y = 2, z = 0}, 80)) do
+			local ent = obj:get_luaentity()
+			if ent and ent.type == "monster" and ent.do_attack then
+				ent.attack_animals = true
+				ent:do_attack(target, true)
+			end
+		end
+		return
+	end
+	if scenario.follow_player then return end
 	for _, obj in ipairs(core.get_objects_inside_radius({x = 0, y = 2, z = 0}, 80)) do
 		local ent = obj:get_luaentity()
 		if ent and ent.type == "monster" and ent.do_attack then
@@ -460,10 +564,18 @@ local function place_player_if_needed()
 	local p = player()
 	if not p then return end
 	keep_player_alive(p)
-	if player_placed then return end
+	wield_if_needed(p)
+	if player_placed then
+		start_follow()
+		if not scenario.follow_player then
+			start_monster_chase()
+		end
+		return
+	end
 	local dest = scenario.player_pos or {x = 0, y = 1.5, z = 0}
 	p:set_pos(dest)
 	player_placed = true
+	start_follow()
 	start_monster_chase()
 end
 
@@ -479,9 +591,12 @@ local function start_scenario()
 		else
 			local ent = obj:get_luaentity()
 			if ent and ent.type == "monster" then
-				ent.attack_animals = false
+				ent.attack_animals = scenario.attack_entity and true or false
 				ent.damage = 0
 				ent.light_damage = 0
+			end
+			if ent and ent.name == "stamina_test:stand_animal" then
+				ent.order = "stand"
 			end
 		end
 	end
@@ -522,6 +637,7 @@ local function drive_player(dtime)
 	local p = player()
 	if not step or not p then return end
 	keep_player_alive(p)
+	wield_if_needed(p)
 
 	if step.kind == "wait_player" then
 		return
@@ -609,7 +725,10 @@ end)
 core.register_globalstep(function(dtime)
 
 	local tp = player()
-	if tp then keep_player_alive(tp) end
+	if tp then
+		keep_player_alive(tp)
+		wield_if_needed(tp)
+	end
 
 	if finished then return end
 
