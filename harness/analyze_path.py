@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Pass/fail analysis for the pathfinding harness scenarios.
+
+Usage:
+  harness/analyze_path.py <run-dir-or-csv> <test-name>
+  harness/analyze_path.py --suite <runs-prefix>
+
+test-name is one of:
+  stairs_full, stairs_full_neg, stairs_full_side, stairs_node, stairs_node_neg,
+  far_stairs, wall, opening, decor, narrow_gap, flat, pillar, chase_both
+"""
+import csv
+import os
+import sys
+from collections import defaultdict
+
+
+TREE = "mobs_monster:tree_monster"
+
+
+def load_rows(path):
+    csv_path = path
+    if os.path.isdir(path):
+        csv_path = os.path.join(path, "mob_log.csv")
+    with open(csv_path, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def tree_rows(rows):
+    return [r for r in rows if r.get("entity") == TREE]
+
+
+def mark_time(rows, text):
+    for r in rows:
+        event = r.get("event") or ""
+        if event.startswith("mark: ") and text in event:
+            return float(r["time"])
+    return None
+
+
+def after(rows, t0):
+    if t0 is None:
+        return rows
+    return [r for r in rows if float(r["time"]) >= t0]
+
+
+def lua_errors(run_dir):
+    hits = []
+    if not run_dir or not os.path.isdir(run_dir):
+        return hits
+    for name in os.listdir(run_dir):
+        if "server" in name and name.endswith((".log", ".stdout")):
+            path = os.path.join(run_dir, name)
+            try:
+                text = open(path, errors="replace").read()
+            except OSError:
+                continue
+            for line in text.splitlines():
+                low = line.lower()
+                if "lua error" in low or "stack traceback" in low:
+                    hits.append(line.strip())
+    return hits
+
+
+def first_reach(rows, pred):
+    for r in rows:
+        if pred(r):
+            return float(r["time"]), r
+    return None, None
+
+
+def dist_xz(r):
+    dx = float(r["x"]) - float(r["px"])
+    dz = float(r["z"]) - float(r["pz"])
+    return (dx * dx + dz * dz) ** 0.5
+
+
+def on_platform(r, min_y):
+    return float(r["y"]) >= min_y and dist_xz(r) <= 3.2
+
+
+def reached_player(r, max_dist=2.6, max_dy=1.6):
+    dy = abs(float(r["y"]) - float(r["py"]) + 1.0)
+    # Tree monster object y is about 1 block above its feet; player y is at the feet.
+    return dist_xz(r) <= max_dist and abs(float(r["py"]) - (float(r["y"]) - 1.0)) <= max_dy
+
+
+def yaw_changes(rows):
+    changes = 0
+    prev = None
+    for r in rows:
+        key = (round(float(r["x"]), 1), round(float(r["z"]), 1))
+        if prev and key != prev:
+            changes += 1
+        prev = key
+    return changes
+
+
+def wobble_score(rows):
+    """Count large heading reversals while the monster is moving on flat ground."""
+    reversals = 0
+    prev_dx = prev_dz = None
+    for i in range(1, len(rows)):
+        dx = float(rows[i]["x"]) - float(rows[i - 1]["x"])
+        dz = float(rows[i]["z"]) - float(rows[i - 1]["z"])
+        if abs(dx) + abs(dz) < 0.04:
+            continue
+        if prev_dx is not None:
+            dot = dx * prev_dx + dz * prev_dz
+            if dot < -0.01:
+                reversals += 1
+        prev_dx, prev_dz = dx, dz
+    return reversals
+
+
+def spin_score(rows):
+    """How much the monster moves without getting closer, plus heading thrash."""
+    if len(rows) < 5:
+        return 0.0, 0
+    travel = 0.0
+    reversals = 0
+    prev_dx = prev_dz = None
+    for i in range(1, len(rows)):
+        dx = float(rows[i]["x"]) - float(rows[i - 1]["x"])
+        dz = float(rows[i]["z"]) - float(rows[i - 1]["z"])
+        travel += (dx * dx + dz * dz) ** 0.5
+        if abs(dx) + abs(dz) < 0.03:
+            continue
+        if prev_dx is not None and dx * prev_dx + dz * prev_dz < -0.008:
+            reversals += 1
+        prev_dx, prev_dz = dx, dz
+    return travel, reversals
+
+
+def log_gaps(rows):
+    times = [float(r["time"]) for r in rows if r.get("entity") == TREE]
+    if len(times) < 3:
+        return 0.0
+    gaps = [times[i] - times[i - 1] for i in range(1, len(times))]
+    return max(gaps)
+
+
+def analyze(path, test):
+    run_dir = path if os.path.isdir(path) else os.path.dirname(path)
+    rows = load_rows(path)
+    mob = tree_rows(rows)
+    errors = lua_errors(run_dir)
+    result = {
+        "test": test,
+        "pass": False,
+        "time": None,
+        "detail": "",
+        "errors": errors,
+    }
+
+    if errors:
+        result["detail"] = "lua errors: " + errors[0]
+        return result
+    if not mob:
+        result["detail"] = "no tree monster rows"
+        return result
+
+    start = mark_time(rows, "start") or mark_time(rows, "climb") or mark_time(rows, "detour")
+    if start is None:
+        start = float(mob[0]["time"])
+    window = after(mob, start)
+
+    if test in ("stairs_full", "stairs_full_neg", "stairs_full_side",
+                "stairs_node", "stairs_node_neg", "far_stairs"):
+        t, row = first_reach(window, lambda r: on_platform(r, 6.2))
+        if t is not None:
+            result["pass"] = True
+            result["time"] = t - start
+            result["detail"] = "reached platform y=%.2f dist=%.2f" % (float(row["y"]), dist_xz(row))
+        else:
+            last = window[-1]
+            result["detail"] = "ended y=%.2f dist=%.2f max_y=%.2f" % (
+                float(last["y"]), dist_xz(last), max(float(r["y"]) for r in window))
+        return result
+
+    if test in ("wall", "opening", "decor", "narrow_gap"):
+        t, row = first_reach(window, lambda r: reached_player(r, 2.8, 1.8))
+        if t is not None:
+            result["pass"] = True
+            result["time"] = t - start
+            result["detail"] = "reached player dist=%.2f" % dist_xz(row)
+        else:
+            last = window[-1]
+            result["detail"] = "ended dist=%.2f x=%.2f z=%.2f" % (dist_xz(last), float(last["x"]), float(last["z"]))
+        return result
+
+    if test == "flat":
+        t, row = first_reach(window, lambda r: dist_xz(r) <= 2.4)
+        reversals = wobble_score(window)
+        if t is not None and reversals <= 6:
+            result["pass"] = True
+            result["time"] = t - start
+            result["detail"] = "reached player, heading reversals=%d" % reversals
+        else:
+            last = window[-1]
+            result["detail"] = "dist=%.2f reversals=%d" % (dist_xz(last), reversals)
+        return result
+
+    if test == "pillar":
+        travel, reversals = spin_score(window)
+        gap = log_gaps(window)
+        last = window[-1]
+        climbed = max(float(r["y"]) for r in window) > 4.0
+        # Standing or small pacing at the base is fine. Endless spinning is not.
+        ok = (not climbed) and reversals <= 18 and travel <= 28 and gap < 0.8
+        result["pass"] = ok
+        result["time"] = float(last["time"]) - start
+        result["detail"] = "travel=%.1f reversals=%d max_gap=%.2f max_y=%.2f" % (
+            travel, reversals, gap, max(float(r["y"]) for r in window))
+        return result
+
+    if test == "chase_both":
+        speeds = defaultdict(list)
+        for r in mob:
+            if r.get("mob_state") == "attack" and float(r["velocity"]) > 0.1:
+                speeds[r.get("stamina_state") or ""].append(float(r["velocity"]))
+        sprint = speeds.get("sprint", [])
+        normal = speeds.get("normal", [])
+        t, row = first_reach(mob, lambda r: dist_xz(r) <= 3.0 and float(r["time"]) > 5)
+        stamina_ok = bool(sprint) and (not normal or (sum(sprint) / len(sprint)) > (sum(normal) / len(normal)) + 0.3)
+        if t is not None and stamina_ok:
+            result["pass"] = True
+            result["time"] = t - float(mob[0]["time"])
+            result["detail"] = "chase ok, sprint avg=%.2f" % (sum(sprint) / len(sprint))
+        else:
+            result["detail"] = "reach=%s sprint_samples=%d normal_samples=%d" % (
+                "yes" if t else "no", len(sprint), len(normal))
+        return result
+
+    result["detail"] = "unknown test"
+    return result
+
+
+def print_result(result):
+    status = "PASS" if result["pass"] else "FAIL"
+    timing = "" if result["time"] is None else "  t=%.1fs" % result["time"]
+    print("%-16s %s%s  %s" % (result["test"], status, timing, result["detail"]))
+    if result["errors"]:
+        for line in result["errors"][:5]:
+            print("  error:", line)
+
+
+def main():
+    if len(sys.argv) >= 3 and sys.argv[1] == "--suite":
+        prefix = sys.argv[2]
+        tests = [
+            "stairs_full", "stairs_full_neg", "stairs_full_side",
+            "stairs_node", "stairs_node_neg", "far_stairs",
+            "wall", "opening", "decor", "narrow_gap", "flat", "pillar", "chase_both",
+        ]
+        failed = 0
+        for test in tests:
+            run_dir = prefix + test
+            if not os.path.isdir(run_dir):
+                print("%-16s FAIL  missing %s" % (test, run_dir))
+                failed += 1
+                continue
+            result = analyze(run_dir, test)
+            print_result(result)
+            if not result["pass"]:
+                failed += 1
+        sys.exit(1 if failed else 0)
+
+    if len(sys.argv) < 3:
+        print(__doc__)
+        sys.exit(2)
+    print_result(analyze(sys.argv[1], sys.argv[2]))
+
+
+if __name__ == "__main__":
+    main()

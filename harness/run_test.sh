@@ -1,8 +1,10 @@
 #!/bin/bash
 # Reusable live Luanti test harness.
-# Usage: harness/run_test.sh <scenario-file> [run-name] [--reload]
-#   --reload  after the scenario, stop the server, start it again on the same
-#             world, and log the reloaded mobs for a few seconds.
+# Usage: harness/run_test.sh <scenario-file> [run-name] [--reload] [--pathfinding] [--no-stamina]
+#   --reload        after the scenario, stop the server, start it again on the same
+#                   world, and log the reloaded mobs for a few seconds.
+#   --pathfinding   also enable the mobs_pathfinding companion mod
+#   --no-stamina    do not enable the mobs_stamina companion mod
 # Everything for a run goes in runs/<run-name>/ (world, logs, mob_log.csv).
 set -u
 
@@ -10,21 +12,71 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(dirname "$SCRIPT_DIR")
 SCENARIO=${1:?scenario file}
 RUN=${2:-run}
-RELOAD=${3:-}
+shift 2 || true
+
+RELOAD=
+USE_PATHFINDING=
+USE_STAMINA=1
+for arg in "$@"; do
+  case "$arg" in
+    --reload) RELOAD=--reload ;;
+    --pathfinding) USE_PATHFINDING=1 ;;
+    --no-stamina) USE_STAMINA= ;;
+  esac
+done
+
 RUNDIR=$ROOT/runs/$RUN
 PORT=30150
 DISPLAY_NUM=:91
 PLAYER=tester
+
+# Portable binary names: Luanti 5.x may install luanti/luantiserver or the
+# older minetest/minetestserver names. The client binary can also act as a
+# dedicated server when given --server.
+find_bin() {
+  local name
+  for name in "$@"; do
+    if command -v "$name" >/dev/null 2>&1; then
+      command -v "$name"
+      return 0
+    fi
+  done
+  return 1
+}
+
+CLIENT_BIN=$(find_bin luanti minetest) || {
+  echo "need a Luanti client binary (luanti or minetest)" >&2
+  exit 1
+}
+
+SERVER_BIN=
+SERVER_ARGS=()
+if SERVER_BIN=$(find_bin luantiserver minetestserver); then
+  SERVER_ARGS=()
+else
+  SERVER_BIN=$CLIENT_BIN
+  SERVER_ARGS=(--server)
+fi
+
+if ! command -v Xvfb >/dev/null 2>&1; then
+  echo "need Xvfb" >&2
+  exit 1
+fi
 
 rm -rf "$RUNDIR"
 mkdir -p "$RUNDIR/home/.minetest/games" "$RUNDIR/world/worldmods" "$RUNDIR/world/harness"
 export HOME_SAVE=$HOME
 export HOME=$RUNDIR/home
 
-# Fresh copies of the stock game and mods, plus the companion mod and test mod.
+# Fresh copies of the stock game and mods, plus companion mods and the test mod.
 cp -r "$ROOT/upstream/minetest_game" "$HOME/.minetest/games/minetest_game"
 for m in mobs mobs_monster; do cp -r "$ROOT/upstream/$m" "$RUNDIR/world/worldmods/$m"; done
-cp -r "$ROOT/mobs_stamina" "$RUNDIR/world/worldmods/mobs_stamina"
+if [ -n "$USE_STAMINA" ]; then
+  cp -r "$ROOT/mobs_stamina" "$RUNDIR/world/worldmods/mobs_stamina"
+fi
+if [ -n "$USE_PATHFINDING" ]; then
+  cp -r "$ROOT/mobs_pathfinding" "$RUNDIR/world/worldmods/mobs_pathfinding"
+fi
 cp -r "$ROOT/harness/stamina_test" "$RUNDIR/world/worldmods/stamina_test"
 [ -f "$ROOT/harness/extra_settings.conf" ] && cp "$ROOT/harness/extra_settings.conf" "$RUNDIR/extra.conf"
 
@@ -42,6 +94,7 @@ cat > "$RUNDIR/server.conf" <<EOF
 port = $PORT
 bind_address = 127.0.0.1
 mg_name = flat
+mg_flags = nodecorations,nodungeons,nocaves,nobiomes
 enable_damage = true
 creative_mode = true
 mobs_spawn = false
@@ -66,7 +119,7 @@ cleanup() {
 trap cleanup EXIT
 
 start_server() {
-  luantiserver --world "$RUNDIR/world" --gameid minetest --config "$RUNDIR/server.conf" \
+  "$SERVER_BIN" "${SERVER_ARGS[@]}" --world "$RUNDIR/world" --gameid minetest --config "$RUNDIR/server.conf" \
     --port $PORT --logfile "$1" > "$1.stdout" 2>&1 &
   SERVER_PID=$!
 }
@@ -78,7 +131,7 @@ Xvfb $DISPLAY_NUM -screen 0 800x600x24 > "$RUNDIR/xvfb.log" 2>&1 &
 XVFB_PID=$!
 sleep 1
 
-DISPLAY=$DISPLAY_NUM LIBGL_ALWAYS_SOFTWARE=1 luanti --go --address 127.0.0.1 --port $PORT \
+DISPLAY=$DISPLAY_NUM LIBGL_ALWAYS_SOFTWARE=1 "$CLIENT_BIN" --go --address 127.0.0.1 --port $PORT \
   --name $PLAYER --password "" --logfile "$RUNDIR/client.log" > "$RUNDIR/client.stdout" 2>&1 &
 CLIENT_PID=$!
 
@@ -102,7 +155,7 @@ if [ "$RELOAD" = "--reload" ]; then
   rm -f "$RUNDIR/world/harness/done.txt"
   start_server "$RUNDIR/server_reload.log"
   sleep 4
-  DISPLAY=$DISPLAY_NUM LIBGL_ALWAYS_SOFTWARE=1 luanti --go --address 127.0.0.1 --port $PORT \
+  DISPLAY=$DISPLAY_NUM LIBGL_ALWAYS_SOFTWARE=1 "$CLIENT_BIN" --go --address 127.0.0.1 --port $PORT \
     --name $PLAYER --password "" --logfile "$RUNDIR/client_reload.log" > "$RUNDIR/client_reload.stdout" 2>&1 &
   CLIENT_PID=$!
   for i in $(seq 1 40); do
