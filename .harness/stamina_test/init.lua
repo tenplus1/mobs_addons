@@ -122,40 +122,6 @@ core.register_node("stamina_test:narrow_slit", {
 	}
 })
 
--- Jamb that sticks into a neighbouring doorway and leaves a 0.4-wide gap
--- when paired, too narrow for the tree monster.
-core.register_node("stamina_test:door_jamb_nz", {
-	description = "Door Jamb NZ",
-	drawtype = "nodebox",
-	tiles = {"default_stone.png"},
-	paramtype = "light",
-	groups = {cracky = 3},
-	node_box = {
-		type = "fixed",
-		fixed = {-0.5, -0.5, -0.5, 0.5, 1.5, 0.8}
-	},
-	collision_box = {
-		type = "fixed",
-		fixed = {-0.5, -0.5, -0.5, 0.5, 1.5, 0.8}
-	}
-})
-
-core.register_node("stamina_test:door_jamb_pz", {
-	description = "Door Jamb PZ",
-	drawtype = "nodebox",
-	tiles = {"default_stone.png"},
-	paramtype = "light",
-	groups = {cracky = 3},
-	node_box = {
-		type = "fixed",
-		fixed = {-0.5, -0.5, -0.8, 0.5, 1.5, 0.5}
-	},
-	collision_box = {
-		type = "fixed",
-		fixed = {-0.5, -0.5, -0.8, 0.5, 1.5, 0.5}
-	}
-})
-
 mobs:register_mob("stamina_test:dummy_animal", {
 	type = "animal",
 	passive = true,
@@ -306,8 +272,6 @@ local function build_map(name)
 	local shrub = core.get_content_id("default:dry_shrub")
 	local fern = core.get_content_id("default:fern_1")
 	local slit = core.get_content_id("stamina_test:narrow_slit")
-	local jamb_nz = core.get_content_id("stamina_test:door_jamb_nz")
-	local jamb_pz = core.get_content_id("stamina_test:door_jamb_pz")
 	local x, y, z
 
 	for z = p1.z, p2.z do
@@ -386,12 +350,10 @@ local function build_map(name)
 		fill_box(data, a, -2, 1, 6, 10, 3, 6, stone)
 		fill_box(data, a, 10, 1, -6, 10, 3, 6, stone)
 		set_node(data, a, 4, 1, 0, air)
-		set_node(data, a, 4, 2, 0, air)
-		if name == "door_too_small" then
-			set_node(data, a, 4, 1, -1, jamb_nz)
-			set_node(data, a, 4, 2, -1, jamb_nz)
-			set_node(data, a, 4, 1, 1, jamb_pz)
-			set_node(data, a, 4, 2, 1, jamb_pz)
+		-- A normal doorway is two nodes tall. The too-small map keeps a
+		-- stone lintel at y=2 so the opening is shorter than the tree monster.
+		if name ~= "door_too_small" then
+			set_node(data, a, 4, 2, 0, air)
 		end
 	elseif name == "opening_offcenter" then
 		fill_box(data, a, 4, 1, -8, 4, 3, 8, stone)
@@ -434,7 +396,9 @@ place_map_doors = function(name)
 		door_name = "doors:door_steel_a"
 	end
 	core.set_node(pos, {name = door_name, param2 = 1})
-	core.set_node({x = 4, y = 2, z = 0}, {name = "doors:hidden", param2 = 1})
+	if name ~= "door_too_small" then
+		core.set_node({x = 4, y = 2, z = 0}, {name = "doors:hidden", param2 = 1})
+	end
 	local meta = core.get_meta(pos)
 	meta:set_int("state", 0)
 	if name == "door_locked" then

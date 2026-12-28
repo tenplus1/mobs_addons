@@ -156,15 +156,41 @@ end
 -- During A* planning, closed unlockable doors are ignored so the search
 -- can test whether the mob fits through the doorway itself.
 local function collision_boxes(cache, ix, iy, iz)
+	local key = node_key(ix, iy, iz)
+	local bkey = door_plan and ("B1:" .. key) or ("B0:" .. key)
+	local cached = cache[bkey]
+	if cached ~= nil then
+		if cached == false then return false end
+		if cached == 0 then return nil end
+		return cached
+	end
+
 	local node = get_cached_node(cache, ix, iy, iz)
-	if node.name == "ignore" then return false end
-	if door_plan and closed_openable_door_at(cache, ix, iy, iz) then
-		return nil
+	if node.name == "ignore" then
+		cache[bkey] = false
+		return false
+	end
+	if door_plan then
+		local def0 = node_def(node)
+		if node.name == "doors:hidden"
+		or (def0 and def0.groups and (def0.groups.door or 0) > 0) then
+			if closed_openable_door_at(cache, ix, iy, iz) then
+				cache[bkey] = 0
+				return nil
+			end
+		end
 	end
 	local def = node_def(node)
-	if not def or def.walkable == false then return nil end
+	if not def or def.walkable == false then
+		cache[bkey] = 0
+		return nil
+	end
 	local boxes = core.get_node_boxes("collision_box", {x = ix, y = iy, z = iz}, node)
-	if not boxes or #boxes == 0 then return nil end
+	if not boxes or #boxes == 0 then
+		cache[bkey] = 0
+		return nil
+	end
+	cache[bkey] = boxes
 	return boxes
 end
 
@@ -195,14 +221,12 @@ end
 
 -- True when the mob AABB at object position (wx, feet stand handled by caller) hits collision.
 local function aabb_blocked(cache, minx, miny, minz, maxx, maxy, maxz)
-	-- Scan one extra node so collision boxes that extend out of a neighbour
-	-- (narrow jambs, nodeboxes) still block the mob.
-	local x1 = floor(minx + 0.5) - 1
-	local y1 = floor(miny + 0.5) - 1
-	local z1 = floor(minz + 0.5) - 1
-	local x2 = floor(maxx + 0.5) + 1
-	local y2 = floor(maxy + 0.5) + 1
-	local z2 = floor(maxz + 0.5) + 1
+	local x1 = floor(minx + 0.5)
+	local y1 = floor(miny + 0.5)
+	local z1 = floor(minz + 0.5)
+	local x2 = floor(maxx + 0.5)
+	local y2 = floor(maxy + 0.5)
+	local z2 = floor(maxz + 0.5)
 	local x, y, z, boxes, i, b
 	for z = z1, z2 do
 		for y = y1, y2 do
