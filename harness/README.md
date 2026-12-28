@@ -1,6 +1,6 @@
 # Live Luanti mob test harness
 
-Runs a dedicated Luanti server on a flat world plus a real Luanti client under its own Xvfb display (:91). The `stamina_test` mod builds flat ground, spawns mobs, moves the connected player along a scripted route, and logs every mob every 0.2 s.
+Runs a dedicated Luanti server on a flat world plus a real Luanti client under its own Xvfb display (:91). The `stamina_test` mod builds flat ground or a coded test map, spawns mobs, moves the connected player along a scripted route, and logs every mob every 0.2 s.
 
 ## Setup
 
@@ -8,20 +8,26 @@ The harness needs the stock Minetest Game, Mobs Redo, and Mobs Redo monsters, wh
 
     harness/setup.sh
 
-It needs `curl`, `unzip`, and `python3`. Running the tests also needs `luantiserver`, `luanti`, and `Xvfb`.
+It needs `curl`, `unzip`, and `python3`. Running the tests also needs a Luanti 5.x server and client plus `Xvfb`. The scripts accept `luantiserver` or `minetestserver`, and `luanti` or `minetest`. If only the client binary is installed, the server is started with `luanti --server`.
 
 ## Run
 
 Commands below are run from the repository root.
 
-    harness/run_test.sh <scenario-file> [run-name] [--reload]
+    harness/run_test.sh <scenario-file> [run-name] [--reload] [--pathfinding] [--no-stamina]
 
 Example:
 
     harness/run_test.sh harness/scenarios/chase.txt chase1 --reload
     python3 harness/analyze.py runs/chase1/mob_log.csv
 
-`--reload` stops the server after the scenario, starts it again on the same world, reconnects the client, and writes `mob_log_reload.csv`.
+`--reload` stops the server after the scenario, starts it again on the same world, reconnects the client, and writes `mob_log_reload.csv`. `--pathfinding` copies `mobs_pathfinding` into the test world. `--no-stamina` leaves `mobs_stamina` out.
+
+Pathfinding scenarios live in `harness/scenarios/` (`stairs_full`, `stairs_node`, `far_stairs`, `wall`, `opening`, `decor`, `narrow_gap`, `flat`, `pillar`, `chase_both`). Run the whole suite and print pass/fail with:
+
+    harness/run_suite.sh baseline
+    harness/run_suite.sh pathfinding
+    python3 harness/analyze_path.py runs/pathfinding_stairs_full stairs_full
 
 Results go to `runs/<run-name>/`: `mob_log.csv`, `server.log`, `client.log`, and the world.
 
@@ -32,20 +38,22 @@ Extra server settings can be put in `harness/extra_settings.conf`.
 One item per line:
 
     player_name tester
+    map <name>                     coded test map (flat, stairs_full, stairs_node, ...)
     spawn <entity> <x> <y> <z>      mob placed at the start (spawn above the ground, e.g. y 1.6)
+    player_pos <x> <y> <z>         place the player after join
     wait_player <seconds>          wait until the player joins
     route <seconds> <x> <y> <z>    player glides to this point over <seconds>
+    hold <seconds>                 keep the player in place
     mark <text>                    event line in the log
     save                           reserved, no effect
 
-For later upward-pathfinding work, add terrain in the test mod and write a new scenario with routes that climb.
-
 ## Log columns
 
-time, id, entity, type, x, y, z, moved_speed (distance moved since previous log / time), velocity (horizontal speed), mob_state, stamina_state, stamina, run_velocity, base_run, attack (target), px, pz, event
+time, id, entity, type, x, y, z, moved_speed (distance moved since previous log / time), velocity (horizontal speed), mob_state, stamina_state, stamina, run_velocity, base_run, attack (target), px, py, pz, pathing, event
 
 ## Notes
 
-- Damage is enabled because Mobs Redo only targets players when damage is enabled. The test sets spawned monsters' damage to 0 and keeps the test player's health topped up.
+- Damage is enabled because Mobs Redo only targets players when damage is enabled. The test sets spawned monsters' damage to 0, marks the test player immortal, and places the player after join so a late map build cannot cause fall damage.
+- `harness/analyze_path.py` prints pass/fail for each pathfinding scenario from the live logs.
 - Spawned test monsters have attack_animals and light_damage turned off so they chase the player.
 - Server shuts down with SIGINT at the end; server and client are stopped by the script.

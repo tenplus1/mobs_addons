@@ -1,6 +1,6 @@
 -- stamina_test: reusable live test harness for mob behaviour.
--- Reads harness/scenario.txt from the world folder, drives a real connected
--- player along a scripted route, logs mob data to harness/mob_log.csv,
+-- Reads harness/scenario.txt from the world folder, builds an optional test
+-- map, drives a real connected player, logs mob data to harness/mob_log.csv,
 -- and writes harness/done.txt when the scenario finishes.
 
 local world = core.get_worldpath()
@@ -19,32 +19,78 @@ local function write_file(path, text)
 	if f then f:write(text) f:close() end
 end
 
+local function split_words(line)
+	local words = {}
+	local i = 1
+	local n = #line
+	while i <= n do
+		while i <= n and string.sub(line, i, i) == " " do
+			i = i + 1
+		end
+		if i > n then break end
+		local j = i
+		while j <= n and string.sub(line, j, j) ~= " " do
+			j = j + 1
+		end
+		table.insert(words, string.sub(line, i, j - 1))
+		i = j
+	end
+	return words
+end
+
 -- Scenario format, one item per line:
 --   player_name <name>
---   spawn <entity> <x> <y> <z>        (mob placed at scenario start)
---   route <seconds> <x> <y> <z>      (player glides to this point over <seconds>)
---   wait_player <seconds>            (pause route until the player has joined, max seconds)
---   mark <text>                      (written to the log as an event)
---   save                             (ask the server to save, for reload checks)
---   end
-local scenario = {spawns = {}, steps = {}, player_name = "tester"}
+--   map <name>                       (build a coded test map)
+--   spawn <entity> <x> <y> <z>
+--   player_pos <x> <y> <z>           (place the player once they have joined)
+--   route <seconds> <x> <y> <z>
+--   hold <seconds>                   (keep the player where they are)
+--   wait_player <seconds>
+--   mark <text>
+--   save
+local scenario = {spawns = {}, steps = {}, player_name = "tester", map = "flat"}
 
 local function load_scenario()
 	local text = read_file(dir .. "/scenario.txt") or ""
-	for line in text:gmatch("[^\n]+") do
-		local word = line:match("^(%S+)")
+	local start = 1
+	while start <= #text do
+		local nl = string.find(text, "\n", start, true)
+		local line
+		if nl then
+			line = string.sub(text, start, nl - 1)
+			start = nl + 1
+		else
+			line = string.sub(text, start)
+			start = #text + 1
+		end
+		if string.sub(line, -1) == "\r" then
+			line = string.sub(line, 1, -2)
+		end
+		local words = split_words(line)
+		local word = words[1]
 		if word == "player_name" then
-			scenario.player_name = line:match("^%S+%s+(%S+)")
+			scenario.player_name = words[2] or scenario.player_name
+		elseif word == "map" then
+			scenario.map = words[2] or "flat"
 		elseif word == "spawn" then
-			local e, x, y, z = line:match("^%S+%s+(%S+)%s+(%S+)%s+(%S+)%s+(%S+)")
-			table.insert(scenario.spawns, {entity = e, pos = {x = tonumber(x), y = tonumber(y), z = tonumber(z)}})
+			table.insert(scenario.spawns, {
+				entity = words[2],
+				pos = {x = tonumber(words[3]), y = tonumber(words[4]), z = tonumber(words[5])}
+			})
+		elseif word == "player_pos" then
+			scenario.player_pos = {x = tonumber(words[2]), y = tonumber(words[3]), z = tonumber(words[4])}
 		elseif word == "route" then
-			local t, x, y, z = line:match("^%S+%s+(%S+)%s+(%S+)%s+(%S+)%s+(%S+)")
-			table.insert(scenario.steps, {kind = "route", time = tonumber(t), pos = {x = tonumber(x), y = tonumber(y), z = tonumber(z)}})
+			table.insert(scenario.steps, {
+				kind = "route",
+				time = tonumber(words[2]),
+				pos = {x = tonumber(words[3]), y = tonumber(words[4]), z = tonumber(words[5])}
+			})
+		elseif word == "hold" then
+			table.insert(scenario.steps, {kind = "hold", time = tonumber(words[2]) or 1})
 		elseif word == "wait_player" then
-			table.insert(scenario.steps, {kind = "wait_player", time = tonumber(line:match("^%S+%s+(%S+)")) or 60})
+			table.insert(scenario.steps, {kind = "wait_player", time = tonumber(words[2]) or 60})
 		elseif word == "mark" then
-			table.insert(scenario.steps, {kind = "mark", text = line:match("^%S+%s+(.*)")})
+			table.insert(scenario.steps, {kind = "mark", text = string.sub(line, 6)})
 		elseif word == "save" then
 			table.insert(scenario.steps, {kind = "save"})
 		end
@@ -53,7 +99,29 @@ end
 
 load_scenario()
 
--- A peaceful animal-type mob, so the test can show non-monsters are unaffected.
+-- A 0.4-wide slit, narrower than the tree monster collision box.
+core.register_node("stamina_test:narrow_slit", {
+	description = "Narrow Slit",
+	drawtype = "nodebox",
+	tiles = {"default_stone.png"},
+	paramtype = "light",
+	groups = {cracky = 3},
+	node_box = {
+		type = "fixed",
+		fixed = {
+			{-0.5, -0.5, -0.5, -0.2, 0.5, 0.5},
+			{0.2, -0.5, -0.5, 0.5, 0.5, 0.5}
+		}
+	},
+	collision_box = {
+		type = "fixed",
+		fixed = {
+			{-0.5, -0.5, -0.5, -0.2, 0.5, 0.5},
+			{0.2, -0.5, -0.5, 0.5, 0.5, 0.5}
+		}
+	}
+})
+
 mobs:register_mob("stamina_test:dummy_animal", {
 	type = "animal",
 	passive = true,
@@ -86,10 +154,11 @@ local move_duration = 0
 local last_positions = {}
 local log_timer = 0
 local spawned = false
+local player_placed = false
 
 local function open_log()
 	log = io.open(dir .. "/mob_log.csv", "w")
-	log:write("time,id,entity,type,x,y,z,moved_speed,velocity,mob_state,stamina_state,stamina,run_velocity,base_run,attack,px,pz,event\n")
+	log:write("time,id,entity,type,x,y,z,moved_speed,velocity,mob_state,stamina_state,stamina,run_velocity,base_run,attack,px,py,pz,pathing,event\n")
 	log:flush()
 end
 
@@ -97,28 +166,116 @@ local function player()
 	return core.get_player_by_name(scenario.player_name)
 end
 
--- Flat ground: grass at y = 0, air above, in the area used by the routes.
 local function prepare_ground()
-	local vm_area_min = {x = -60, y = -4, z = -60}
-	local vm_area_max = {x = 200, y = 20, z = 60}
-	core.load_area(vm_area_min, vm_area_max)
+	core.load_area({x = -60, y = -4, z = -60}, {x = 200, y = 24, z = 60})
 end
 
-local function build_ground()
-	local grass = core.get_content_id("default:dirt_with_grass")
-	local air = core.get_content_id("air")
+local function set_node(data, a, x, y, z, cid)
+	data[a:index(x, y, z)] = cid
+end
+
+local function fill_box(data, a, x1, y1, z1, x2, y2, z2, cid)
+	local x, y, z
+	for z = z1, z2 do
+		for y = y1, y2 do
+			for x = x1, x2 do
+				set_node(data, a, x, y, z, cid)
+			end
+		end
+	end
+end
+
+-- Full-block staircase rising toward +x or -x, 5 blocks tall, 3 wide.
+local function build_full_stairs(data, a, stone, dir)
+	local i, y, x, z
+	for i = 1, 5 do
+		if dir > 0 then
+			x = 9 + i
+		else
+			x = -9 - i
+		end
+		for y = 1, i do
+			for z = -2, 2 do
+				set_node(data, a, x, y, z, stone)
+			end
+		end
+	end
+	if dir > 0 then
+		fill_box(data, a, 15, 5, -2, 18, 5, 2, stone)
+	else
+		fill_box(data, a, -18, 5, -2, -15, 5, 2, stone)
+	end
+end
+
+-- Stair-node staircase, 5 nodes tall, 3 wide. Each stair sits on filler stone.
+-- facedir 1 raises toward +x, facedir 3 raises toward -x.
+local function build_node_stairs(data, a, stone, stair, dir)
+	local i, y, x, z
+	for i = 1, 5 do
+		if dir > 0 then
+			x = 9 + i
+		else
+			x = -9 - i
+		end
+		for y = 1, i - 1 do
+			for z = -2, 2 do
+				set_node(data, a, x, y, z, stone)
+			end
+		end
+		for z = -2, 2 do
+			set_node(data, a, x, i, z, stair)
+		end
+	end
+	if dir > 0 then
+		fill_box(data, a, 15, 5, -2, 18, 5, 2, stone)
+	else
+		fill_box(data, a, -18, 5, -2, -15, 5, 2, stone)
+	end
+end
+
+local function apply_stair_facedir(vm, a, dir)
+	local param2 = vm:get_param2_data()
+	local i, x, z
+	local facedir = dir > 0 and 1 or 3
+	for i = 1, 5 do
+		if dir > 0 then
+			x = 9 + i
+		else
+			x = -9 - i
+		end
+		for z = -2, 2 do
+			param2[a:index(x, i, z)] = facedir
+		end
+	end
+	vm:set_param2_data(param2)
+end
+
+local function build_map(name)
 	local p1 = {x = -60, y = -4, z = -60}
-	local p2 = {x = 200, y = 20, z = 60}
+	local p2 = {x = 200, y = 24, z = 60}
 	local vm = core.get_voxel_manip()
 	local e1, e2 = vm:read_from_map(p1, p2)
 	local a = VoxelArea:new({MinEdge = e1, MaxEdge = e2})
 	local data = vm:get_data()
+	local grass = core.get_content_id("default:dirt_with_grass")
+	local dirt = core.get_content_id("default:dirt")
+	local air = core.get_content_id("air")
+	local stone = core.get_content_id("default:stone")
+	local glass = core.get_content_id("default:glass")
+	local stair = core.get_content_id("stairs:stair_stone")
+	local snow = core.get_content_id("default:snow")
+	local grass_plant = core.get_content_id("default:grass_5")
+	local shrub = core.get_content_id("default:dry_shrub")
+	local fern = core.get_content_id("default:fern_1")
+	local slit = core.get_content_id("stamina_test:narrow_slit")
+	local x, y, z
+
 	for z = p1.z, p2.z do
 		for x = p1.x, p2.x do
 			for y = p1.y, p2.y do
 				local vi = a:index(x, y, z)
 				if y < 0 then
-					data[vi] = core.get_content_id("default:dirt")
+					data[vi] = dirt
 				elseif y == 0 then
 					data[vi] = grass
 				else
@@ -127,29 +284,121 @@ local function build_ground()
 			end
 		end
 	end
+
+	if name == "stairs_full" then
+		build_full_stairs(data, a, stone, 1)
+	elseif name == "stairs_full_neg" then
+		build_full_stairs(data, a, stone, -1)
+	elseif name == "stairs_node" then
+		build_node_stairs(data, a, stone, stair, 1)
+	elseif name == "stairs_node_neg" then
+		build_node_stairs(data, a, stone, stair, -1)
+	elseif name == "far_stairs" then
+		-- Platform with stairs only on the west side. Monster starts on the east.
+		fill_box(data, a, -2, 1, -2, 2, 5, 2, stone)
+		local i
+		for i = 1, 5 do
+			x = -2 - i
+			for y = 1, 5 - i do
+				for z = -2, 2 do
+					set_node(data, a, x, y, z, stone)
+				end
+			end
+		end
+	elseif name == "wall" then
+		fill_box(data, a, 4, 1, -6, 4, 3, 4, stone)
+	elseif name == "opening" then
+		fill_box(data, a, 4, 1, -8, 4, 3, 8, stone)
+		-- 2-block-tall, 1-block-wide hole offset to +z.
+		set_node(data, a, 4, 1, 3, air)
+		set_node(data, a, 4, 2, 3, air)
+	elseif name == "glass_wall" then
+		fill_box(data, a, 4, 1, -3, 4, 3, 3, glass)
+	elseif name == "pillar" then
+		fill_box(data, a, 0, 1, 0, 0, 12, 0, stone)
+	elseif name == "decor" then
+		-- Snow and non-colliding plants across the straight chase route.
+		for z = 1, 7 do
+			for x = -2, 2 do
+				if (x + z) % 3 == 0 then
+					set_node(data, a, x, 1, z, snow)
+				elseif (x + z) % 3 == 1 then
+					set_node(data, a, x, 1, z, grass_plant)
+				else
+					set_node(data, a, x, 1, z, shrub)
+				end
+			end
+		end
+		set_node(data, a, 0, 1, 4, fern)
+	elseif name == "narrow_gap" then
+		fill_box(data, a, 4, 1, -8, 4, 3, 8, stone)
+		-- Direct slit is too narrow for the tree monster.
+		set_node(data, a, 4, 1, 0, slit)
+		set_node(data, a, 4, 2, 0, slit)
+		-- Wider opening offset to the side.
+		set_node(data, a, 4, 1, 5, air)
+		set_node(data, a, 4, 2, 5, air)
+	end
+
 	vm:set_data(data)
+	if name == "stairs_node" then
+		apply_stair_facedir(vm, a, 1)
+	elseif name == "stairs_node_neg" then
+		apply_stair_facedir(vm, a, -1)
+	end
 	vm:write_to_map()
 	vm:update_map()
+end
+
+local function keep_player_alive(p)
+	if not p then return end
+	if p:get_hp() < 20 then p:set_hp(20) end
+	p:set_armor_groups({immortal = 1})
+end
+
+local function start_monster_chase()
+	local p = player()
+	if not p then return end
+	for _, obj in ipairs(core.get_objects_inside_radius({x = 0, y = 2, z = 0}, 80)) do
+		local ent = obj:get_luaentity()
+		if ent and ent.type == "monster" and ent.do_attack then
+			ent:do_attack(p)
+		end
+	end
+end
+
+local function place_player_if_needed()
+	local p = player()
+	if not p then return end
+	keep_player_alive(p)
+	if player_placed then return end
+	local dest = scenario.player_pos or {x = 0, y = 1.5, z = 0}
+	p:set_pos(dest)
+	player_placed = true
+	start_monster_chase()
 end
 
 local ground_ready = false
 local ground_timer = 0
 
 local function start_scenario()
-	build_ground()
+	build_map(scenario.map or "flat")
 	for _, s in ipairs(scenario.spawns) do
 		local obj = core.add_entity(s.pos, s.entity)
 		if not obj then
-			core.log("error", "[stamina_test] could not spawn " .. s.entity)
+			core.log("error", "[stamina_test] could not spawn " .. tostring(s.entity))
 		else
 			local ent = obj:get_luaentity()
-			-- keep test monsters focused on the player
-			if ent and ent.type == "monster" then ent.attack_animals = false; ent.damage = 0; ent.light_damage = 0 end
+			if ent and ent.type == "monster" then
+				ent.attack_animals = false
+				ent.damage = 0
+				ent.light_damage = 0
+			end
 		end
 	end
 	spawned = true
 	started = true
-	core.log("action", "[stamina_test] scenario started")
+	core.log("action", "[stamina_test] scenario started map=" .. tostring(scenario.map))
 end
 
 local function begin_step()
@@ -167,11 +416,15 @@ local function begin_step()
 		move_from = p and p:get_pos() or step.pos
 		move_to = step.pos
 		move_duration = step.time
+	elseif step.kind == "hold" then
+		local p = player()
+		move_from = p and p:get_pos() or scenario.player_pos
+		move_to = move_from
+		move_duration = step.time
 	elseif step.kind == "mark" then
-		if log then log:write(string.format("%.2f,,,,,,,,,,,,,,,,,mark: %s\n", elapsed, step.text)) end
-	elseif step.kind == "save" then
-		core.save_gen_notify = nil
-		-- nothing else needed: the server saves on shutdown
+		if log then
+			log:write(string.format("%.2f,,,,,,,,,,,,,,,,,,,mark: %s\n", elapsed, step.text))
+		end
 	end
 end
 
@@ -179,19 +432,22 @@ local function drive_player(dtime)
 	local step = scenario.steps[step_index]
 	local p = player()
 	if not step or not p then return end
+	keep_player_alive(p)
 
 	if step.kind == "wait_player" then
 		return
 	end
 
-	if step.kind == "route" and move_to then
-		local f = move_duration > 0 and math.min(step_time / move_duration, 1) or 1
-		local target = {
+	if (step.kind == "route" or step.kind == "hold") and move_to then
+		local f = 1
+		if step.kind == "route" then
+			f = move_duration > 0 and math.min(step_time / move_duration, 1) or 1
+		end
+		p:set_pos({
 			x = move_from.x + (move_to.x - move_from.x) * f,
 			y = move_from.y + (move_to.y - move_from.y) * f,
 			z = move_from.z + (move_to.z - move_from.z) * f
-		}
-		p:set_pos(target)
+		})
 	end
 end
 
@@ -201,7 +457,7 @@ local function step_done()
 	if step.kind == "wait_player" then
 		return player() ~= nil or step_time >= step.time
 	end
-	if step.kind == "route" then
+	if step.kind == "route" or step.kind == "hold" then
 		return step_time >= step.time
 	end
 	return true
@@ -213,12 +469,12 @@ end
 
 local function log_mobs(dtime)
 	local p = player()
-	local ppos = p and p:get_pos() or {x = 0, z = 0}
+	local ppos = p and p:get_pos() or {x = 0, y = 0, z = 0}
 	for _, obj in ipairs(core.get_objects_inside_radius({x = 60, y = 1, z = 0}, 250)) do
 		local ent = obj:get_luaentity()
 		if ent and ent.run_velocity and ent.walk_velocity and obj:get_pos() then
 			local pos = obj:get_pos()
-			local id = tostring(ent) 
+			local id = tostring(ent)
 			local prev = last_positions[obj]
 			local moved = 0
 			if prev and prev.dt > 0 then
@@ -233,23 +489,32 @@ local function log_mobs(dtime)
 			elseif ent.attack and ent.attack.get_luaentity and ent.attack:get_luaentity() then
 				attacking = ent.attack:get_luaentity().name or "entity"
 			end
+			local pathing = ""
+			if ent.pathfinding_state then pathing = ent.pathfinding_state end
 			log:write(string.format(
-				"%.2f,%s,%s,%s,%.2f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s,%.3f,%s,%s,%.2f,%.2f,\n",
+				"%.2f,%s,%s,%s,%.2f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s,%.3f,%s,%s,%.2f,%.2f,%.2f,%s,\n",
 				elapsed, id, ent.name or "?", ent.type or "?", pos.x, pos.y, pos.z,
 				moved, horizontal_speed(obj:get_velocity() or {x = 0, y = 0, z = 0}),
 				tostring(ent.state), tostring(ent.stamina_state or ""),
 				ent.stamina and string.format("%.1f", ent.stamina) or "",
 				ent.run_velocity, ent.stamina_base_run and string.format("%.3f", ent.stamina_base_run) or "",
-				attacking, ppos.x, ppos.z))
+				attacking, ppos.x, ppos.y, ppos.z, pathing))
 		end
 	end
 	log:flush()
 end
 
+core.register_on_joinplayer(function(p)
+	keep_player_alive(p)
+	-- Keep the joining player above the ground so a late map build cannot
+	-- drop them into the void or onto unfinished terrain.
+	p:set_pos({x = 0, y = 2.5, z = 0})
+end)
+
 core.register_globalstep(function(dtime)
 
 	local tp = player()
-	if tp and tp:get_hp() < 20 then tp:set_hp(20) end
+	if tp then keep_player_alive(tp) end
 
 	if finished then return end
 
@@ -263,13 +528,17 @@ core.register_globalstep(function(dtime)
 	end
 
 	if not started then
-		-- give the map a moment to emerge, then build the flat ground
 		if ground_timer < 3 then return end
 		open_log()
 		start_scenario()
+		-- Mapgen can still decorate a late chunk, so build the test map again.
+		build_map(scenario.map or "flat")
+		place_player_if_needed()
 		begin_step()
 		return
 	end
+
+	place_player_if_needed()
 
 	elapsed = elapsed + dtime
 	step_time = step_time + dtime
@@ -292,6 +561,6 @@ core.register_globalstep(function(dtime)
 end)
 
 core.register_on_mods_loaded(function()
-	core.log("action", "[stamina_test] loaded, scenario steps: " .. #scenario.steps)
+	core.log("action", "[stamina_test] loaded, scenario steps: " .. #scenario.steps
+		.. " map=" .. tostring(scenario.map))
 end)
-

@@ -1,0 +1,8 @@
+player_name tester
+map pillar
+player_pos 0.3 12.5 0
+spawn mobs_monster:tree_monster 3.5 1.6 0
+wait_player 90
+mark pillar start
+hold 16
+mark pillar end

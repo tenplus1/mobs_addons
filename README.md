@@ -8,8 +8,7 @@ Companion mods for [Mobs Redo](https://content.luanti.org/packages/TenPlus1/mobs
 | --- | --- |
 | [`mobs_stamina`](mobs_stamina/) | Gives Mobs Redo monsters a stamina pool so they can sprint while chasing a player and slow down when winded. |
 | [`mobs_health`](mobs_health/) | Lets an admin set Mobs Redo monster health per species for one world, and spawn a single monster with chosen health. |
-
-More add-ons, such as improved upward pathfinding for monsters, may be added later.
+| [`mobs_pathfinding`](mobs_pathfinding/) | Lets Mobs Redo monsters walk around walls and climb stairs or ledges to reach a player. |
 
 ## Install
 
