@@ -7,6 +7,7 @@ Companion mods for [Mobs Redo](https://content.luanti.org/packages/TenPlus1/mobs
 | Mod | Description |
 | --- | --- |
 | [`mobs_stamina`](mobs_stamina/) | Gives Mobs Redo monsters a stamina pool so they can sprint while chasing a player and slow down when winded. |
+| [`mobs_health`](mobs_health/) | Lets an admin set Mobs Redo monster health per species for one world, and spawn a single monster with chosen health. |
 
 More add-ons, such as improved upward pathfinding for monsters, may be added later.
 
@@ -17,6 +18,8 @@ Copy the folder of the add-on you want (for example `mobs_stamina`) into your wo
 ## Testing
 
 [`harness/`](harness/) holds a live test harness: a dedicated Luanti server on a flat world plus a real Luanti client under Xvfb, with a test mod that drives the player along a scripted route and logs every mob. See [`harness/README.md`](harness/README.md).
+
+[`tests/mobs_health/`](tests/mobs_health/) runs a live server check for species health overrides, restart persistence, reset, custom spawn health, and damage.
 
 ## License
 
