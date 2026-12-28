@@ -8,7 +8,8 @@ Usage:
 test-name is one of:
   stairs_full, stairs_full_neg, stairs_full_side, stairs_node, stairs_node_neg,
   far_stairs, wall, opening, decor, narrow_gap, flat, pillar, chase_both,
-  door_closed, door_disabled, door_locked, door_too_small, opening_offcenter
+  door_closed, door_disabled, door_locked, door_too_small, opening_offcenter,
+  door_rotated_closed, door_rotated_open, door_and_stairs
 """
 import csv
 import os
@@ -78,6 +79,13 @@ def dist_xz(r):
 
 def on_platform(r, min_y):
     return float(r["y"]) >= min_y and dist_xz(r) <= 3.2
+
+
+def door_tail(row):
+    name = row.get("door_node") or ""
+    if len(name) >= 2:
+        return name[-2:]
+    return ""
 
 
 def reached_player(r, max_dist=2.6, max_dy=1.6):
@@ -205,6 +213,54 @@ def analyze(path, test):
                 float(last["x"]), dist_xz(last))
         return result
 
+    if test == "door_rotated_closed":
+        toggled = any(door_tail(r) in ("_a", "_b") for r in window)
+        crossed = any(float(r["x"]) >= 4.6 for r in window)
+        t, row = first_reach(window, lambda r: reached_player(r, 2.8, 1.8))
+        if t is not None and toggled and crossed:
+            result["pass"] = True
+            result["time"] = t - start
+            result["detail"] = "toggled rotated door and reached player dist=%.2f" % dist_xz(row)
+        else:
+            last = window[-1]
+            result["detail"] = "reach=%s toggled=%s crossed=%s ended x=%.2f door=%s" % (
+                "yes" if t else "no", "yes" if toggled else "no", "yes" if crossed else "no",
+                float(last["x"]), last.get("door_node") or "")
+        return result
+
+    if test == "door_rotated_open":
+        slammed = any(door_tail(r) in ("_c", "_d") for r in window)
+        stayed_a = all((r.get("door_node") or "") == "doors:door_wood_a" for r in window)
+        crossed = any(float(r["x"]) >= 4.6 for r in window)
+        t, row = first_reach(window, lambda r: reached_player(r, 2.8, 1.8))
+        if t is not None and crossed and stayed_a and not slammed:
+            result["pass"] = True
+            result["time"] = t - start
+            result["detail"] = "walked through open rotated door dist=%.2f" % dist_xz(row)
+        else:
+            last = window[-1]
+            result["detail"] = "reach=%s crossed=%s stayed_a=%s slammed=%s ended x=%.2f door=%s" % (
+                "yes" if t else "no", "yes" if crossed else "no",
+                "yes" if stayed_a else "no", "yes" if slammed else "no",
+                float(last["x"]), last.get("door_node") or "")
+        return result
+
+    if test == "door_and_stairs":
+        toggled = any(door_tail(r) in ("_a", "_b") for r in window)
+        t, row = first_reach(window, lambda r: on_platform(r, 6.2) and reached_player(r, 3.2, 1.8))
+        if t is not None and toggled:
+            result["pass"] = True
+            result["time"] = t - start
+            result["detail"] = "opened door, climbed stairs, reached player y=%.2f dist=%.2f" % (
+                float(row["y"]), dist_xz(row))
+        else:
+            last = window[-1]
+            result["detail"] = "reach=%s toggled=%s ended y=%.2f dist=%.2f max_y=%.2f door=%s" % (
+                "yes" if t else "no", "yes" if toggled else "no",
+                float(last["y"]), dist_xz(last), max(float(r["y"]) for r in window),
+                last.get("door_node") or "")
+        return result
+
     if test in ("door_disabled", "door_locked", "door_too_small"):
         opened = any((r.get("door_open") or "") == "1" for r in window)
         crossed = any(float(r["x"]) >= 4.6 for r in window)
@@ -267,7 +323,7 @@ def analyze(path, test):
 def print_result(result):
     status = "PASS" if result["pass"] else "FAIL"
     timing = "" if result["time"] is None else "  t=%.1fs" % result["time"]
-    print("%-16s %s%s  %s" % (result["test"], status, timing, result["detail"]))
+    print("%-22s %s%s  %s" % (result["test"], status, timing, result["detail"]))
     if result["errors"]:
         for line in result["errors"][:5]:
             print("  error:", line)
@@ -281,13 +337,14 @@ def main():
             "stairs_node", "stairs_node_neg", "far_stairs",
             "wall", "opening", "decor", "narrow_gap", "flat", "pillar", "chase_both",
             "door_closed", "door_disabled", "door_locked", "door_too_small",
-            "opening_offcenter",
+            "opening_offcenter", "door_rotated_closed", "door_rotated_open",
+            "door_and_stairs",
         ]
         failed = 0
         for test in tests:
             run_dir = prefix + test
             if not os.path.isdir(run_dir):
-                print("%-16s FAIL  missing %s" % (test, run_dir))
+                print("%-22s FAIL  missing %s" % (test, run_dir))
                 failed += 1
                 continue
             result = analyze(run_dir, test)

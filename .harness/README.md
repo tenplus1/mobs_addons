@@ -23,7 +23,7 @@ Example:
 
 `--reload` stops the server after the scenario, starts it again on the same world, reconnects the client, and writes `mob_log_reload.csv`. `--pathfinding` copies `mobs_pathfinding` into the test world. `--no-stamina` leaves `mobs_stamina` out.
 
-Pathfinding scenarios live in `.harness/scenarios/` (`stairs_full`, `stairs_node`, `far_stairs`, `wall`, `opening`, `decor`, `narrow_gap`, `flat`, `pillar`, `chase_both`, `door_closed`, `door_disabled`, `door_locked`, `door_too_small`, `opening_offcenter`). Run the whole suite and print pass/fail with:
+Pathfinding scenarios live in `.harness/scenarios/` (`stairs_full`, `stairs_node`, `far_stairs`, `wall`, `opening`, `decor`, `narrow_gap`, `flat`, `pillar`, `chase_both`, `door_closed`, `door_disabled`, `door_locked`, `door_too_small`, `opening_offcenter`, `door_rotated_closed`, `door_rotated_open`, `door_and_stairs`). Run the whole suite and print pass/fail with:
 
     .harness/run_suite.sh baseline
     .harness/run_suite.sh pathfinding

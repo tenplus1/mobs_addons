@@ -35,8 +35,10 @@ local START_OFFS = {
 	{1, 1}, {1, -1}, {-1, 1}, {-1, -1}
 }
 
--- When true, A* ignores the closed collision of unlockable doors that fit.
+-- When true, A* ignores the collision of unlockable upright doors so the
+-- search can test whether the mob fits through the doorway itself.
 local door_plan = false
+local door_toggle_cooldown = 0.9
 
 local function node_key(x, y, z)
 	return x .. "," .. y .. "," .. z
@@ -57,16 +59,6 @@ end
 
 local function node_def(node)
 	return core.registered_nodes[node.name]
-end
-
-local function node_name_is_open_door(name)
-	local n = #name
-	if n >= 2 then
-		local tail = string.sub(name, -2)
-		if tail == "_c" or tail == "_d" then return true end
-	end
-	if n >= 5 and string.sub(name, -5) == "_open" then return true end
-	return false
 end
 
 -- Bottom half of a two-node door, or the node itself.
@@ -93,30 +85,6 @@ local function is_upright_door(node, def)
 	return false
 end
 
-local function door_is_open(x, y, z, node, def)
-	local pos = {x = x, y = y, z = z}
-	local doors_mod = rawget(_G, "doors")
-	if doors_mod and doors_mod.get then
-		local door = doors_mod.get(pos)
-		if door and door.state then
-			local ok, state = pcall(door.state, door)
-			if ok then return state and true or false end
-		end
-	end
-	local meta = core.get_meta(pos)
-	if meta then
-		local state_str = meta:get_string("state")
-		if state_str ~= "" then
-			local state = tonumber(state_str)
-			if state and state % 2 == 1 then return true end
-			if state then return false end
-		end
-	end
-	if node_name_is_open_door(node.name) then return true end
-	if def and def.walkable == false then return true end
-	return false
-end
-
 -- Locked, owned, protected, and steel doors stay shut.
 local function door_is_locked(x, y, z, node, def)
 	if def and def.protected then return true end
@@ -135,26 +103,11 @@ local function door_can_open_at(cache, x, y, z)
 	return true
 end
 
-local function closed_openable_door_at(cache, x, y, z)
-	local bx, by, bz, base = door_base(cache, x, y, z)
-	local def = node_def(base)
-	if not is_upright_door(base, def) then return false end
-	if door_is_open(bx, by, bz, base, def) then return false end
-	return door_can_open_at(cache, bx, by, bz)
-end
-
-local function closed_blocked_door_at(cache, x, y, z)
-	local bx, by, bz, base = door_base(cache, x, y, z)
-	local def = node_def(base)
-	if not is_upright_door(base, def) then return false end
-	if door_is_open(bx, by, bz, base, def) then return false end
-	return not door_can_open_at(cache, bx, by, bz)
-end
-
 -- Collision boxes for a node, or nil when the node does not collide.
 -- Non-colliding decorations such as grass and shrubs return nil.
--- During A* planning, closed unlockable doors are ignored so the search
--- can test whether the mob fits through the doorway itself.
+-- During A* planning, unlockable upright doors are ignored so the search
+-- can test whether the mob fits through the doorway itself. Open or closed
+-- is decided later from the real collision boxes, not from door state.
 local function collision_boxes(cache, ix, iy, iz)
 	local key = node_key(ix, iy, iz)
 	local bkey = door_plan and ("B1:" .. key) or ("B0:" .. key)
@@ -170,15 +123,9 @@ local function collision_boxes(cache, ix, iy, iz)
 		cache[bkey] = false
 		return false
 	end
-	if door_plan then
-		local def0 = node_def(node)
-		if node.name == "doors:hidden"
-		or (def0 and def0.groups and (def0.groups.door or 0) > 0) then
-			if closed_openable_door_at(cache, ix, iy, iz) then
-				cache[bkey] = 0
-				return nil
-			end
-		end
+	if door_plan and door_can_open_at(cache, ix, iy, iz) then
+		cache[bkey] = 0
+		return nil
 	end
 	local def = node_def(node)
 	if not def or def.walkable == false then
@@ -297,50 +244,10 @@ local function box_fits_move(cache, x1, y1, z1, x2, y2, z2, cb)
 	return box_fits_along(cache, x1, sweep_y, z1, x2, sweep_y, z2, cb)
 end
 
-local function cell_has_closed_blocked_door(cache, x, stand_y, z)
-	local y0 = floor(stand_y + 0.5)
-	local y
-	for y = y0, y0 + 2 do
-		if closed_blocked_door_at(cache, x, y, z) then
-			return true
-		end
-	end
-	return false
-end
-
-local function cell_has_closed_openable_door(cache, x, stand_y, z)
-	local y0 = floor(stand_y + 0.5)
-	local y
-	for y = y0, y0 + 2 do
-		if closed_openable_door_at(cache, x, y, z) then
-			return true
-		end
-	end
-	return false
-end
-
--- Passage hook: closed locked doors stay solid. Unlockable doors may be
--- planned through when the setting is on; fit is checked by box_fits_move.
+-- Passage hook: door blockage is decided by real collision boxes in
+-- box_fits_move. A locked door that is physically open stays walkable.
 local function passage_allows(self, from_cell, to_cell, cache)
-	if cell_has_closed_blocked_door(cache, from_cell.x, from_cell.stand_y, from_cell.z) then
-		return false
-	end
-	if cell_has_closed_blocked_door(cache, to_cell.x, to_cell.stand_y, to_cell.z) then
-		return false
-	end
-	if not open_doors then
-		if cell_has_closed_openable_door(cache, to_cell.x, to_cell.stand_y, to_cell.z) then
-			return false
-		end
-	end
 	return true
-end
-
-local function door_step_cost(cache, cell)
-	if open_doors and cell_has_closed_openable_door(cache, cell.x, cell.stand_y, cell.z) then
-		return 1.6
-	end
-	return 0
 end
 
 -- Find a stand surface in this column near hint_y.
@@ -366,6 +273,36 @@ local function find_stand(cache, ix, iz, hint_y, step_up, drop, cb)
 		end
 	end
 	return best_y
+end
+
+-- Stand height for a neighbour. Prefer a real-collision stand, then retry
+-- while ignoring unlockable doors so a closed door does not hide the floor.
+local function neighbor_stand(cache, nx, nz, hint_y, climb, drop, cb)
+	door_plan = false
+	local nstand = find_stand(cache, nx, nz, hint_y, climb, drop, cb)
+	if nstand or not open_doors then
+		return nstand
+	end
+	door_plan = true
+	nstand = find_stand(cache, nx, nz, hint_y, climb, drop, cb)
+	door_plan = false
+	return nstand
+end
+
+-- True when the move fits. used_door is true when the doorway only fits
+-- after ignoring an unlockable door that is physically blocking this move.
+local function move_fits_with_doors(cache, x1, y1, z1, x2, y2, z2, cb)
+	door_plan = false
+	if box_fits_move(cache, x1, y1, z1, x2, y2, z2, cb) then
+		return true, false
+	end
+	if not open_doors then
+		return false, false
+	end
+	door_plan = true
+	local fits = box_fits_move(cache, x1, y1, z1, x2, y2, z2, cb)
+	door_plan = false
+	return fits, fits
 end
 
 local function feet_y(self, pos)
@@ -512,7 +449,7 @@ local function find_path(self, start_pos, target_pos)
 	local cache = {}
 	local cb = mob_metrics(self)
 	local start_feet = feet_y(self, start_pos)
-	door_plan = open_doors
+	door_plan = false
 	local sx, sz, start_stand = resolve_start_cell(cache, start_pos, start_feet, cb)
 
 	local goal_x = target_pos.x
@@ -553,7 +490,6 @@ local function find_path(self, start_pos, target_pos)
 			local goal_dy = current.stand_y - goal_feet
 			local goal_dist = sqrt(goal_dx * goal_dx + goal_dz * goal_dz)
 			if goal_dist <= 1.4 and abs(goal_dy) <= 1.0 then
-				door_plan = false
 				return reconstruct(came, current.key)
 			end
 
@@ -567,14 +503,20 @@ local function find_path(self, start_pos, target_pos)
 					dir = DIRS[i]
 					nx = current.x + dir[1]
 					nz = current.z + dir[2]
-					nstand = find_stand(cache, nx, nz, current.stand_y, climb, drop, cb)
+					nstand = neighbor_stand(cache, nx, nz, current.stand_y, climb, drop, cb)
+					local fits, used_door = false, false
 					if nstand
-					and passage_allows(self, current, {x = nx, z = nz, stand_y = nstand}, cache)
-					and box_fits_move(cache, current.x, current.stand_y, current.z, nx, nstand, nz, cb) then
+					and passage_allows(self, current, {x = nx, z = nz, stand_y = nstand}, cache) then
+						fits, used_door = move_fits_with_doors(
+							cache, current.x, current.stand_y, current.z, nx, nstand, nz, cb)
+					end
+					if fits then
 						nkey = cell_key(nx, nz, nstand)
 						if not closed[nkey] then
 							step_cost = 1 + abs(nstand - current.stand_y) * 0.35
-								+ door_step_cost(cache, {x = nx, z = nz, stand_y = nstand})
+							if used_door then
+								step_cost = step_cost + 1.6
+							end
 							tentative = current.g + step_cost
 							if not gscore[nkey] or tentative < gscore[nkey] then
 								gscore[nkey] = tentative
@@ -596,7 +538,6 @@ local function find_path(self, start_pos, target_pos)
 	end
 
 	-- No complete path. Do not walk a partial path toward an unreachable player.
-	door_plan = false
 	return nil
 end
 
@@ -639,88 +580,156 @@ local function advance_path(self, pos)
 	end
 end
 
-local function try_open_door_at(cache, x, y, z)
-	if not closed_openable_door_at(cache, x, y, z) then
+local function refresh_door_cache(cache, bx, by, bz)
+	cache[node_key(bx, by, bz)] = core.get_node({x = bx, y = by, z = bz})
+	cache[node_key(bx, by + 1, bz)] = core.get_node({x = bx, y = by + 1, z = bz})
+	cache["B0:" .. node_key(bx, by, bz)] = nil
+	cache["B1:" .. node_key(bx, by, bz)] = nil
+	cache["B0:" .. node_key(bx, by + 1, bz)] = nil
+	cache["B1:" .. node_key(bx, by + 1, bz)] = nil
+end
+
+-- Toggle an unlockable door. Never use door:open(), which trusts the doors
+-- API state and can slam a physically open rotated door shut.
+local function toggle_door_at(cache, x, y, z)
+	if not door_can_open_at(cache, x, y, z) then
 		return false
 	end
 	local bx, by, bz, base = door_base(cache, x, y, z)
 	local pos = {x = bx, y = by, z = bz}
 	local def = node_def(base)
-	if door_is_open(bx, by, bz, base, def) then
-		return true
-	end
-
 	local doors_mod = rawget(_G, "doors")
+	local toggled = false
+
 	if doors_mod and doors_mod.get then
 		local door = doors_mod.get(pos)
-		if door and door.open then
-			door:open()
-			base = core.get_node(pos)
-			def = node_def(base)
-			if door_is_open(bx, by, bz, base, def) then
-				return true
-			end
+		if door and door.toggle then
+			door:toggle()
+			toggled = true
 		end
 	end
-
-	if doors_mod and doors_mod.door_toggle then
+	if not toggled and doors_mod and doors_mod.door_toggle then
 		base = core.get_node(pos)
-		def = node_def(base)
-		if not door_is_open(bx, by, bz, base, def) then
-			doors_mod.door_toggle(pos, base, nil)
-			base = core.get_node(pos)
-			def = node_def(base)
-			if door_is_open(bx, by, bz, base, def) then
-				return true
-			end
-		end
+		doors_mod.door_toggle(pos, base, nil)
+		toggled = true
 	end
-
-	if def and def.on_rightclick then
+	if not toggled and def and def.on_rightclick then
 		base = core.get_node(pos)
 		def = node_def(base)
-		if def and not door_is_open(bx, by, bz, base, def) then
+		if def and def.on_rightclick then
 			def.on_rightclick(pos, base, nil)
-			base = core.get_node(pos)
-			def = node_def(base)
+			toggled = true
 		end
 	end
-	base = core.get_node(pos)
-	cache[node_key(bx, by, bz)] = base
-	cache[node_key(bx, by + 1, bz)] = core.get_node({x = bx, y = by + 1, z = bz})
-	return door_is_open(bx, by, bz, base, node_def(base))
+	refresh_door_cache(cache, bx, by, bz)
+	return toggled
 end
 
-local function open_door_in_column(cache, x, stand_y, z)
-	local y0 = floor(stand_y + 0.5)
-	local y
-	for y = y0, y0 + 2 do
-		if try_open_door_at(cache, x, y, z) then
-			return true
+-- First unlockable upright door whose real collision overlaps this AABB.
+local function overlapping_openable_door(cache, minx, miny, minz, maxx, maxy, maxz)
+	local x1 = floor(minx + 0.5)
+	local y1 = floor(miny + 0.5)
+	local z1 = floor(minz + 0.5)
+	local x2 = floor(maxx + 0.5)
+	local y2 = floor(maxy + 0.5)
+	local z2 = floor(maxz + 0.5)
+	local x, y, z, boxes, i, b, bx, by, bz
+	for z = z1, z2 do
+		for y = y1, y2 do
+			for x = x1, x2 do
+				if door_can_open_at(cache, x, y, z) then
+					boxes = collision_boxes(cache, x, y, z)
+					if boxes and boxes ~= false then
+						for i = 1, #boxes do
+							b = boxes[i]
+							if boxes_overlap(
+								minx, miny, minz, maxx, maxy, maxz,
+								x + b[1], y + b[2], z + b[3],
+								x + b[4], y + b[5], z + b[6]
+							) then
+								bx, by, bz = door_base(cache, x, y, z)
+								return bx, by, bz
+							end
+						end
+					end
+				end
+			end
 		end
 	end
-	return false
+	return nil
 end
 
--- Open a closed unlockable door on the way to the next waypoint.
-local function open_doors_ahead(self, pos, wp)
+-- Sweep the mob box along a travel segment and return a blocking unlockable door.
+local function blocking_door_along(cache, x1, y1, z1, x2, y2, z2, cb)
+	door_plan = false
+	local dx = x2 - x1
+	local dz = z2 - z1
+	local dy = y2 - y1
+	local dist = sqrt(dx * dx + dz * dz)
+	local steps = math.max(2, floor(dist / 0.25) + 1)
+	local i, f, x, y, z, minx, maxx, minz, maxz, miny, maxy
+	local bx, by, bz
+	for i = 0, steps do
+		f = i / steps
+		x = x1 + dx * f
+		y = y1 + dy * f
+		z = z1 + dz * f
+		minx = x + cb[1]
+		maxx = x + cb[4]
+		minz = z + cb[3]
+		maxz = z + cb[6]
+		miny = y + 0.04
+		maxy = y + (cb[5] - cb[2]) - 0.04
+		bx, by, bz = overlapping_openable_door(cache, minx, miny, minz, maxx, maxy, maxz)
+		if bx then
+			return bx, by, bz
+		end
+	end
+	return nil
+end
+
+local function door_on_cooldown(self, door_key, now)
+	local until_t = self.pf_door_cooldown and self.pf_door_cooldown[door_key]
+	return until_t and now < until_t
+end
+
+local function mark_door_cooldown(self, door_key, now)
+	if not self.pf_door_cooldown then
+		self.pf_door_cooldown = {}
+	end
+	self.pf_door_cooldown[door_key] = now + door_toggle_cooldown
+end
+
+local function try_toggle_blocking_door(self, cache, x1, y1, z1, x2, y2, z2, cb)
+	local bx, by, bz = blocking_door_along(cache, x1, y1, z1, x2, y2, z2, cb)
+	if not bx then
+		return false
+	end
+	local door_key = node_key(bx, by, bz)
+	local now = core.get_us_time() / 1000000
+	if door_on_cooldown(self, door_key, now) then
+		return false
+	end
+	if not toggle_door_at(cache, bx, by, bz) then
+		return false
+	end
+	mark_door_cooldown(self, door_key, now)
+	return true
+end
+
+-- Toggle an unlockable door only when its real collision blocks the walk.
+-- A physically open doorway is left alone, including a rotated _a door.
+local function open_doors_ahead(self, pos, wp, next_wp)
 	if not open_doors or not wp then return end
 	local cache = {}
+	local cb = mob_metrics(self)
 	local feet = feet_y(self, pos)
-	open_door_in_column(cache, floor(wp.x + 0.5), wp.stand_y or feet, floor(wp.z + 0.5))
-	open_door_in_column(cache, floor(pos.x + 0.5), feet, floor(pos.z + 0.5))
-
-	local dx = wp.x - pos.x
-	local dz = wp.z - pos.z
-	local dist = sqrt(dx * dx + dz * dz)
-	if dist < 0.2 then return end
-	local steps = math.max(2, floor(dist / 0.4) + 1)
-	local i, f, x, z
-	for i = 1, steps do
-		f = i / steps
-		x = pos.x + dx * f
-		z = pos.z + dz * f
-		open_door_in_column(cache, floor(x + 0.5), feet, floor(z + 0.5))
+	local stand = wp.stand_y or feet
+	try_toggle_blocking_door(self, cache, pos.x, feet, pos.z, wp.x, stand, wp.z, cb)
+	if next_wp and horiz_dist(pos, wp) < 1.2 then
+		local next_stand = next_wp.stand_y or stand
+		try_toggle_blocking_door(
+			self, cache, wp.x, stand, wp.z, next_wp.x, next_stand, next_wp.z, cb)
 	end
 end
 
@@ -740,7 +749,7 @@ local function steer_along_path(self, pos)
 	end
 
 	local wp = path[self.pf_index]
-	open_doors_ahead(self, pos, wp)
+	open_doors_ahead(self, pos, wp, path[self.pf_index + 1])
 	-- Face the current step immediately so Mobs Redo cannot keep walking at the player.
 	self:yaw_to_pos({x = wp.x, y = pos.y, z = wp.z}, 0, 0)
 
