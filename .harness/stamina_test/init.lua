@@ -567,7 +567,7 @@ local function place_player_if_needed()
 	wield_if_needed(p)
 	if player_placed then
 		start_follow()
-		if scenario.attack_entity then
+		if not scenario.follow_player then
 			start_monster_chase()
 		end
 		return
