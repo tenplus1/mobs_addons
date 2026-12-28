@@ -44,5 +44,10 @@ run_one opening_offcenter.txt opening_offcenter
 run_one door_rotated_closed.txt door_rotated_closed
 run_one door_rotated_open.txt door_rotated_open
 run_one door_and_stairs.txt door_and_stairs
+run_one follow_wall.txt follow_wall
+run_one follow_stairs.txt follow_stairs
+run_one follow_door_closed.txt follow_door_closed
+run_one follow_door_open.txt follow_door_open
+run_one attack_mob_wall.txt attack_mob_wall
 
 python3 "$SCRIPT_DIR/analyze_path.py" --suite "$ROOT/$PREFIX"

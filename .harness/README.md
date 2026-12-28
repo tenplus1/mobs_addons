@@ -23,7 +23,7 @@ Example:
 
 `--reload` stops the server after the scenario, starts it again on the same world, reconnects the client, and writes `mob_log_reload.csv`. `--pathfinding` copies `mobs_pathfinding` into the test world. `--no-stamina` leaves `mobs_stamina` out.
 
-Pathfinding scenarios live in `.harness/scenarios/` (`stairs_full`, `stairs_node`, `far_stairs`, `wall`, `opening`, `decor`, `narrow_gap`, `flat`, `pillar`, `chase_both`, `door_closed`, `door_disabled`, `door_locked`, `door_too_small`, `opening_offcenter`, `door_rotated_closed`, `door_rotated_open`, `door_and_stairs`). Run the whole suite and print pass/fail with:
+Pathfinding scenarios live in `.harness/scenarios/` (`stairs_full`, `stairs_node`, `far_stairs`, `wall`, `opening`, `decor`, `narrow_gap`, `flat`, `pillar`, `chase_both`, `door_closed`, `door_disabled`, `door_locked`, `door_too_small`, `opening_offcenter`, `door_rotated_closed`, `door_rotated_open`, `door_and_stairs`, `follow_wall`, `follow_stairs`, `follow_door_closed`, `follow_door_open`, `attack_mob_wall`). Run the whole suite and print pass/fail with:
 
     .harness/run_suite.sh baseline
     .harness/run_suite.sh pathfinding
@@ -47,6 +47,9 @@ One item per line:
     hold <seconds>                 keep the player in place
     mark <text>                    event line in the log
     save                           reserved, no effect
+    wield <item>                   player holds this item
+    follow player                  spawned animals follow the player
+    attack_entity <entity>         spawned monsters attack this entity
 
 ## Log columns
 
@@ -56,5 +59,5 @@ time, id, entity, type, x, y, z, moved_speed (distance moved since previous log 
 
 - Damage is enabled because Mobs Redo only targets players when damage is enabled. The test sets spawned monsters' damage to 0, marks the test player immortal, and places the player after join so a late map build cannot cause fall damage.
 - `.harness/analyze_path.py` prints pass/fail for each pathfinding scenario from the live logs.
-- Spawned test monsters have attack_animals and light_damage turned off so they chase the player.
+- Spawned test monsters have attack_animals and light_damage turned off so they chase the player, unless the scenario uses `attack_entity`.
 - Server shuts down with SIGINT at the end; the script waits for the server process to exit and for port 30150 to be free before the next scenario starts.
