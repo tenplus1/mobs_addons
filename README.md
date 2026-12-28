@@ -2,6 +2,8 @@
 
 Companion mods for [Mobs Redo](https://content.luanti.org/packages/TenPlus1/mobs/) (mod name `mobs`) in Luanti. Each add-on is its own mod, so stock Mobs Redo does not need to be modified or replaced.
 
+The repository is a Luanti modpack (`modpack.conf` at the root), so it can be cloned or unzipped straight into Luanti's `mods/` folder. Each companion mod inside it can still be enabled or disabled individually for each world.
+
 ## Mods
 
 | Mod | Description |
@@ -12,13 +14,21 @@ Companion mods for [Mobs Redo](https://content.luanti.org/packages/TenPlus1/mobs
 
 ## Install
 
-Copy the folder of the add-on you want (for example `mobs_stamina`) into your world's `worldmods` folder or your mods folder, and enable it for the world. Each add-on depends on `mobs`.
+To install the whole modpack, clone or unzip this repository into your Luanti `mods/` folder so that `modpack.conf` ends up at `mods/mobs_addons/modpack.conf`, for example:
+
+```sh
+git clone https://github.com/thelabcat/mobs_addons.git ~/.minetest/mods/mobs_addons
+```
+
+(The mods folder may be named `.luanti` instead of `.minetest`, depending on your install.) Then enable the companion mods you want for the world; each one can be toggled individually.
+
+To install just one add-on, copy that add-on's folder (for example `mobs_stamina`) into your world's `worldmods` folder or your mods folder, and enable it for the world. Each add-on depends on `mobs`.
 
 ## Testing
 
-[`harness/`](harness/) holds a live test harness: a dedicated Luanti server on a flat world plus a real Luanti client under Xvfb, with a test mod that drives the player along a scripted route and logs every mob. See [`harness/README.md`](harness/README.md).
+[`.harness/`](.harness/) holds a live test harness: a dedicated Luanti server on a flat world plus a real Luanti client under Xvfb, with a test mod that drives the player along a scripted route and logs every mob. See [`.harness/README.md`](.harness/README.md).
 
-[`tests/mobs_health/`](tests/mobs_health/) runs a live server check for species health overrides, restart persistence, reset, custom spawn health, and damage.
+[`.tests/mobs_health/`](.tests/mobs_health/) runs a live server check for species health overrides, restart persistence, reset, custom spawn health, and damage.
 
 ## License
 

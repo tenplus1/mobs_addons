@@ -39,7 +39,7 @@ else
 fi
 
 if [ ! -d "$ROOT/upstream/minetest_game" ] || [ ! -d "$ROOT/upstream/mobs" ] || [ ! -d "$ROOT/upstream/mobs_monster" ]; then
-  echo "upstream packages missing; run harness/setup.sh first" >&2
+  echo "upstream packages missing; run .harness/setup.sh first" >&2
   exit 1
 fi
 
@@ -55,7 +55,7 @@ for m in mobs mobs_monster; do
 done
 cp -r "$ROOT/mobs_stamina" "$RUNDIR/world/worldmods/mobs_stamina"
 cp -r "$ROOT/mobs_health" "$RUNDIR/world/worldmods/mobs_health"
-cp -r "$ROOT/tests/mobs_health/health_test" "$RUNDIR/world/worldmods/health_test"
+cp -r "$ROOT/.tests/mobs_health/health_test" "$RUNDIR/world/worldmods/health_test"
 
 cat > "$RUNDIR/world/world.mt" <<EOF
 gameid = minetest

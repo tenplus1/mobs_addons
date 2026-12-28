@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run the pathfinding scenario suite.
-# Usage: harness/run_suite.sh <baseline|pathfinding>
+# Usage: .harness/run_suite.sh <baseline|pathfinding>
 set -eu
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

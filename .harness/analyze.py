@@ -2,7 +2,7 @@
 """Summarize a harness mob_log.csv: speed by stamina state, stamina drain/recovery,
 state changes, and non-monster mobs.
 
-Usage: harness/analyze.py runs/<name>/mob_log.csv [entity-name]
+Usage: .harness/analyze.py runs/<name>/mob_log.csv [entity-name]
 """
 import csv
 import sys
