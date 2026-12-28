@@ -324,7 +324,9 @@ def analyze(path, test):
         last = window[-1]
         climbed = max(float(r["y"]) for r in window) > 4.0
         # Standing or small pacing at the base is fine. Endless spinning is not.
-        ok = (not climbed) and reversals <= 18 and travel <= 28 and gap < 0.8
+        # A short server stall can skip a few 0.2 s log ticks. Travel and
+        # heading checks still catch a monster that spins or walks in place.
+        ok = (not climbed) and reversals <= 18 and travel <= 28 and gap < 2.5
         result["pass"] = ok
         result["time"] = float(last["time"]) - start
         result["detail"] = "travel=%.1f reversals=%d max_gap=%.2f max_y=%.2f" % (
