@@ -368,51 +368,60 @@ def analyze_follow(rows, test, result):
     if test == "follow_wall":
         crossed = any(float(r["x"]) >= 4.6 for r in window)
         t, row = first_reach(window, lambda r: dist_xz(r) <= 3.2)
-        if t is not None and crossed:
+        end_dist = dist_xz(last)
+        settled = [r for r in window if float(r["time"]) >= start + 1.0]
+        climbed_player = bool(settled) and max(float(r["y"]) for r in settled) > 1.4
+        if t is not None and crossed and 1.2 <= end_dist <= 3.5 and not climbed_player:
             result["pass"] = True
             result["time"] = t - start
-            result["detail"] = "followed around wall dist=%.2f" % dist_xz(row)
+            result["detail"] = "followed around wall and stopped dist=%.2f" % end_dist
         else:
-            result["detail"] = "reach=%s crossed=%s ended dist=%.2f x=%.2f z=%.2f" % (
+            result["detail"] = "reach=%s crossed=%s climbed=%s ended dist=%.2f x=%.2f y=%.2f" % (
                 "yes" if t else "no", "yes" if crossed else "no",
-                dist_xz(last), float(last["x"]), float(last["z"]))
+                "yes" if climbed_player else "no", end_dist, float(last["x"]), float(last["y"]))
         return result
 
     if test == "follow_stairs":
         t, row = first_reach(window, lambda r: float(r["y"]) >= 5.3 and dist_xz(r) <= 3.4)
-        if t is not None:
+        end_dist = dist_xz(last)
+        on_top = float(last["y"]) >= 5.3
+        if t is not None and on_top and 1.0 <= end_dist <= 3.6:
             result["pass"] = True
             result["time"] = t - start
-            result["detail"] = "followed up stairs y=%.2f dist=%.2f" % (float(row["y"]), dist_xz(row))
+            result["detail"] = "followed up stairs y=%.2f dist=%.2f" % (float(last["y"]), end_dist)
         else:
-            result["detail"] = "ended y=%.2f dist=%.2f max_y=%.2f" % (
-                float(last["y"]), dist_xz(last), max(float(r["y"]) for r in window))
+            result["detail"] = "reach=%s ended y=%.2f dist=%.2f max_y=%.2f" % (
+                "yes" if t else "no", float(last["y"]), end_dist,
+                max(float(r["y"]) for r in window))
         return result
 
     if test == "follow_door_closed":
         opened = any((r.get("door_open") or "") == "1" for r in window)
         toggled = any(door_tail(r) in ("_b", "_c", "_d") for r in window)
         crossed = any(float(r["x"]) >= 4.6 for r in window)
-        ok = (not opened) and (not toggled) and (not crossed)
+        approached = max(float(r["x"]) for r in window) >= 2.4
+        ok = approached and (not opened) and (not toggled) and (not crossed)
         result["pass"] = ok
         result["time"] = float(last["time"]) - start
-        result["detail"] = "opened=%s toggled=%s crossed=%s ended x=%.2f door=%s" % (
-            "yes" if opened else "no", "yes" if toggled else "no",
-            "yes" if crossed else "no", float(last["x"]), last.get("door_node") or "")
+        result["detail"] = "approached=%s opened=%s toggled=%s crossed=%s ended x=%.2f door=%s" % (
+            "yes" if approached else "no", "yes" if opened else "no",
+            "yes" if toggled else "no", "yes" if crossed else "no",
+            float(last["x"]), last.get("door_node") or "")
         return result
 
     if test == "follow_door_open":
         closed = any((r.get("door_open") or "") == "0" for r in window)
         crossed = any(float(r["x"]) >= 4.6 for r in window)
         t, row = first_reach(window, lambda r: dist_xz(r) <= 3.2)
-        if t is not None and crossed and not closed:
+        end_dist = dist_xz(last)
+        if t is not None and crossed and not closed and 1.2 <= end_dist <= 3.5:
             result["pass"] = True
             result["time"] = t - start
-            result["detail"] = "walked through open door dist=%.2f" % dist_xz(row)
+            result["detail"] = "walked through open door and stopped dist=%.2f" % end_dist
         else:
             result["detail"] = "reach=%s crossed=%s closed=%s ended x=%.2f dist=%.2f door=%s" % (
                 "yes" if t else "no", "yes" if crossed else "no",
-                "yes" if closed else "no", float(last["x"]), dist_xz(last),
+                "yes" if closed else "no", float(last["x"]), end_dist,
                 last.get("door_node") or "")
         return result
 

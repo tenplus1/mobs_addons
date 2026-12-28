@@ -992,11 +992,14 @@ local function pathfind_step(self, dtime)
 
 	self.pf_mode = mode
 
-	-- Mobs Redo stops a follower inside reach. Do not keep steering into them.
+	-- Mobs Redo stops a follower inside reach. Hold that stop every step so
+	-- leftover walk speed cannot push the mob into the target.
 	if mode == "follow" then
 		local reach = self.reach or 3
 		if dist3(pos, target) < reach then
 			clear_path_state(self)
+			self:set_velocity(0)
+			self:set_animation("stand")
 			return
 		end
 	end

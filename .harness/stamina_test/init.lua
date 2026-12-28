@@ -167,7 +167,7 @@ mobs:register_mob("stamina_test:follow_animal", {
 	visual = "cube",
 	textures = {{"default_grass.png"}, {"default_grass.png"}, {"default_grass.png"},
 		{"default_grass.png"}, {"default_grass.png"}, {"default_grass.png"}},
-	walk_chance = 0,
+	walk_chance = 100,
 	view_range = 24,
 	follow = "default:apple",
 	water_damage = 0,
@@ -482,11 +482,6 @@ place_map_doors = function(name)
 		door_name = "doors:door_wood_a"
 		param2 = 2
 		state = 0
-	elseif name == "door_open" then
-		-- Normal wooden door, physically open.
-		door_name = "doors:door_wood_b"
-		param2 = 1
-		state = 1
 	end
 	core.set_node(pos, {name = door_name, param2 = param2})
 	if name ~= "door_too_small" then
@@ -496,6 +491,11 @@ place_map_doors = function(name)
 	meta:set_int("state", state)
 	if name == "door_locked" then
 		meta:set_string("owner", "locker")
+	end
+	if name == "door_open" and doors and doors.door_toggle then
+		-- Toggle the same closed wooden door used by door_closed so the
+		-- doorway is physically open, not merely renamed.
+		doors.door_toggle(pos, core.get_node(pos), nil)
 	end
 	door_watch = pos
 end
