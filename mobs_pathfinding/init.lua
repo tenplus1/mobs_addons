@@ -275,6 +275,37 @@ local function find_stand(cache, ix, iz, hint_y, step_up, drop, cb)
 	return best_y
 end
 
+local function column_has_openable_door(cache, x, z, hint_y)
+	if not open_doors then return false end
+	local y0 = floor(hint_y + 0.5)
+	local y
+	for y = y0 - 1, y0 + 2 do
+		if door_can_open_at(cache, x, y, z) then
+			return true
+		end
+	end
+	return false
+end
+
+local function segment_has_openable_door(cache, x1, y1, z1, x2, y2, z2)
+	if not open_doors then return false end
+	local dx = x2 - x1
+	local dz = z2 - z1
+	local dist = sqrt(dx * dx + dz * dz)
+	local steps = math.max(2, floor(dist / 0.5) + 1)
+	local i, f, x, z, hint
+	hint = math.max(y1, y2)
+	for i = 0, steps do
+		f = i / steps
+		x = floor(x1 + dx * f + 0.5)
+		z = floor(z1 + dz * f + 0.5)
+		if column_has_openable_door(cache, x, z, hint) then
+			return true
+		end
+	end
+	return false
+end
+
 -- Stand height for a neighbour. Prefer a real-collision stand, then retry
 -- while ignoring unlockable doors so a closed door does not hide the floor.
 local function neighbor_stand(cache, nx, nz, hint_y, climb, drop, cb)
@@ -282,6 +313,9 @@ local function neighbor_stand(cache, nx, nz, hint_y, climb, drop, cb)
 	local nstand = find_stand(cache, nx, nz, hint_y, climb, drop, cb)
 	if nstand or not open_doors then
 		return nstand
+	end
+	if not column_has_openable_door(cache, nx, nz, hint_y) then
+		return nil
 	end
 	door_plan = true
 	nstand = find_stand(cache, nx, nz, hint_y, climb, drop, cb)
@@ -297,6 +331,9 @@ local function move_fits_with_doors(cache, x1, y1, z1, x2, y2, z2, cb)
 		return true, false
 	end
 	if not open_doors then
+		return false, false
+	end
+	if not segment_has_openable_door(cache, x1, y1, z1, x2, y2, z2) then
 		return false, false
 	end
 	door_plan = true
