@@ -1,0 +1,8 @@
+player_name tester
+map opening_offcenter
+player_pos 8 0.5 3
+spawn mobs_monster:tree_monster 3.15 1.6 0.4
+wait_player 90
+mark opening_offcenter start
+hold 22
+mark opening_offcenter end

@@ -2,7 +2,7 @@
 
 Companion mod for Mobs Redo (mod name `mobs`). Stock Mobs Redo is not modified.
 
-Monsters (mob type `monster`) that are chasing a player can walk around walls, through openings, and up stairs or ledges. The monster uses its own walking, stepping, and jumping. It does not teleport, and it does not place or break blocks. Animals, NPCs, and flying or swimming mobs are left alone.
+Monsters (mob type `monster`) that are chasing a player can walk around walls, through openings, and up stairs or ledges. When `mobs_pathfinding_open_doors` is on, they can also open a closed unlocked door if their collision box fits through the doorway. The monster uses its own walking, stepping, and jumping. It does not teleport, and it does not place or break blocks. Animals, NPCs, and flying or swimming mobs are left alone.
 
 ## Behaviour
 
@@ -16,7 +16,8 @@ This mod watches chasing monsters and, when a straight walk cannot reach the pla
 - A step is allowed only when the collision box can sweep along that travel direction without hitting a wall. A gap that is too narrow for the box is not used.
 - Stair nodes and slabs are read from their collision boxes, so a stair is a half-step rather than a full block.
 - Line of sight is ignored. Seeing the player through air or glass does not skip the search.
-- Passage through a neighbour goes through a single hook, so closed doors can be added later without changing the search.
+- Passage through a neighbour goes through a single hook. When door opening is enabled, a closed unlocked door is treated as passable only if the monster's collision box fits through the doorway with the door open. Surrounding walls, lintels, and jambs still block the search. Locked, owned, protected, and steel doors stay solid. A small extra step cost prefers a route that is already open.
+- While following a path, the monster opens a closed unlockable door on the next step and walks through. It does not toggle an already open door shut.
 
 The search is not run every step. A monster keeps its current path until the player moves, the monster gets stuck, or the repath interval elapses. Failed searches wait for a cooldown. A per-step cap limits how many searches the server starts at once.
 
@@ -29,6 +30,7 @@ If no path exists, for example a player on a tall pillar, the monster stops sear
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `mobs_pathfinding_enable` | true | Turn the companion pathfinding on or off |
+| `mobs_pathfinding_open_doors` | true | Let chasing monsters open closed unlocked doors they can fit through |
 | `mobs_pathfinding_search_range` | 22 | How far a search may travel from the monster |
 | `mobs_pathfinding_max_nodes` | 1800 | Maximum cells one search may visit |
 | `mobs_pathfinding_repath_interval` | 0.8 | Seconds between searches while following a path |

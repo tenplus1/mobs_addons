@@ -122,6 +122,40 @@ core.register_node("stamina_test:narrow_slit", {
 	}
 })
 
+-- Jamb that sticks into a neighbouring doorway and leaves a 0.4-wide gap
+-- when paired, too narrow for the tree monster.
+core.register_node("stamina_test:door_jamb_nz", {
+	description = "Door Jamb NZ",
+	drawtype = "nodebox",
+	tiles = {"default_stone.png"},
+	paramtype = "light",
+	groups = {cracky = 3},
+	node_box = {
+		type = "fixed",
+		fixed = {-0.5, -0.5, -0.5, 0.5, 1.5, 0.8}
+	},
+	collision_box = {
+		type = "fixed",
+		fixed = {-0.5, -0.5, -0.5, 0.5, 1.5, 0.8}
+	}
+})
+
+core.register_node("stamina_test:door_jamb_pz", {
+	description = "Door Jamb PZ",
+	drawtype = "nodebox",
+	tiles = {"default_stone.png"},
+	paramtype = "light",
+	groups = {cracky = 3},
+	node_box = {
+		type = "fixed",
+		fixed = {-0.5, -0.5, -0.8, 0.5, 1.5, 0.5}
+	},
+	collision_box = {
+		type = "fixed",
+		fixed = {-0.5, -0.5, -0.8, 0.5, 1.5, 0.5}
+	}
+})
+
 mobs:register_mob("stamina_test:dummy_animal", {
 	type = "animal",
 	passive = true,
@@ -155,10 +189,11 @@ local last_positions = {}
 local log_timer = 0
 local spawned = false
 local player_placed = false
+local door_watch = nil
 
 local function open_log()
 	log = io.open(dir .. "/mob_log.csv", "w")
-	log:write("time,id,entity,type,x,y,z,moved_speed,velocity,mob_state,stamina_state,stamina,run_velocity,base_run,attack,px,py,pz,pathing,event\n")
+	log:write("time,id,entity,type,x,y,z,moved_speed,velocity,mob_state,stamina_state,stamina,run_velocity,base_run,attack,px,py,pz,pathing,door_node,door_open,event\n")
 	log:flush()
 end
 
@@ -169,6 +204,9 @@ end
 local function prepare_ground()
 	core.load_area({x = -60, y = -4, z = -60}, {x = 200, y = 24, z = 60})
 end
+
+local place_map_doors
+local door_is_open_at
 
 local function set_node(data, a, x, y, z, cid)
 	data[a:index(x, y, z)] = cid
@@ -268,6 +306,8 @@ local function build_map(name)
 	local shrub = core.get_content_id("default:dry_shrub")
 	local fern = core.get_content_id("default:fern_1")
 	local slit = core.get_content_id("stamina_test:narrow_slit")
+	local jamb_nz = core.get_content_id("stamina_test:door_jamb_nz")
+	local jamb_pz = core.get_content_id("stamina_test:door_jamb_pz")
 	local x, y, z
 
 	for z = p1.z, p2.z do
@@ -338,6 +378,25 @@ local function build_map(name)
 		-- Wider opening offset to the side.
 		set_node(data, a, 4, 1, 5, air)
 		set_node(data, a, 4, 2, 5, air)
+	elseif name == "door_closed" or name == "door_disabled" or name == "door_locked"
+	or name == "door_too_small" then
+		-- Sealed room: the doorway at x=4, z=0 is the only way to the player.
+		fill_box(data, a, 4, 1, -6, 4, 3, 6, stone)
+		fill_box(data, a, -2, 1, -6, 10, 3, -6, stone)
+		fill_box(data, a, -2, 1, 6, 10, 3, 6, stone)
+		fill_box(data, a, 10, 1, -6, 10, 3, 6, stone)
+		set_node(data, a, 4, 1, 0, air)
+		set_node(data, a, 4, 2, 0, air)
+		if name == "door_too_small" then
+			set_node(data, a, 4, 1, -1, jamb_nz)
+			set_node(data, a, 4, 2, -1, jamb_nz)
+			set_node(data, a, 4, 1, 1, jamb_pz)
+			set_node(data, a, 4, 2, 1, jamb_pz)
+		end
+	elseif name == "opening_offcenter" then
+		fill_box(data, a, 4, 1, -8, 4, 3, 8, stone)
+		set_node(data, a, 4, 1, 3, air)
+		set_node(data, a, 4, 2, 3, air)
 	end
 
 	vm:set_data(data)
@@ -348,6 +407,40 @@ local function build_map(name)
 	end
 	vm:write_to_map()
 	vm:update_map()
+	place_map_doors(name)
+end
+
+door_is_open_at = function(pos)
+	if doors and doors.get then
+		local door = doors.get(pos)
+		if door and door.state then
+			return door:state() and true or false
+		end
+	end
+	local node = core.get_node(pos)
+	local tail = string.sub(node.name, -2)
+	return tail == "_c" or tail == "_d"
+end
+
+place_map_doors = function(name)
+	door_watch = nil
+	if name ~= "door_closed" and name ~= "door_disabled" and name ~= "door_locked"
+	and name ~= "door_too_small" then
+		return
+	end
+	local pos = {x = 4, y = 1, z = 0}
+	local door_name = "doors:door_wood_a"
+	if name == "door_locked" then
+		door_name = "doors:door_steel_a"
+	end
+	core.set_node(pos, {name = door_name, param2 = 1})
+	core.set_node({x = 4, y = 2, z = 0}, {name = "doors:hidden", param2 = 1})
+	local meta = core.get_meta(pos)
+	meta:set_int("state", 0)
+	if name == "door_locked" then
+		meta:set_string("owner", "locker")
+	end
+	door_watch = pos
 end
 
 local function keep_player_alive(p)
@@ -423,7 +516,7 @@ local function begin_step()
 		move_duration = step.time
 	elseif step.kind == "mark" then
 		if log then
-			log:write(string.format("%.2f,,,,,,,,,,,,,,,,,,,mark: %s\n", elapsed, step.text))
+			log:write(string.format("%.2f,,,,,,,,,,,,,,,,,,,,,mark: %s\n", elapsed, step.text))
 		end
 	end
 end
@@ -491,14 +584,20 @@ local function log_mobs(dtime)
 			end
 			local pathing = ""
 			if ent.pathfinding_state then pathing = ent.pathfinding_state end
+			local door_node = ""
+			local door_open = ""
+			if door_watch then
+				door_node = core.get_node(door_watch).name
+				door_open = door_is_open_at(door_watch) and "1" or "0"
+			end
 			log:write(string.format(
-				"%.2f,%s,%s,%s,%.2f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s,%.3f,%s,%s,%.2f,%.2f,%.2f,%s,\n",
+				"%.2f,%s,%s,%s,%.2f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s,%.3f,%s,%s,%.2f,%.2f,%.2f,%s,%s,%s,\n",
 				elapsed, id, ent.name or "?", ent.type or "?", pos.x, pos.y, pos.z,
 				moved, horizontal_speed(obj:get_velocity() or {x = 0, y = 0, z = 0}),
 				tostring(ent.state), tostring(ent.stamina_state or ""),
 				ent.stamina and string.format("%.1f", ent.stamina) or "",
 				ent.run_velocity, ent.stamina_base_run and string.format("%.3f", ent.stamina_base_run) or "",
-				attacking, ppos.x, ppos.y, ppos.z, pathing))
+				attacking, ppos.x, ppos.y, ppos.z, pathing, door_node, door_open))
 		end
 	end
 	log:flush()
