@@ -1,6 +1,6 @@
 Frozen stock Mobs Redo baseline, recorded before comparing with mobs_pathfinding.
-Command: harness/run_suite.sh baseline
-Analyzer: harness/analyze_path.py --suite runs/baseline_
+Command: .harness/run_suite.sh baseline
+Analyzer: .harness/analyze_path.py --suite runs/baseline_
 
 stairs_full      FAIL  ended y=1.50 dist=0.06 max_y=1.50
 stairs_full_neg  FAIL  ended y=1.50 dist=0.07 max_y=1.50

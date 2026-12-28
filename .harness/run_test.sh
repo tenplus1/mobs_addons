@@ -1,6 +1,6 @@
 #!/bin/bash
 # Reusable live Luanti test harness.
-# Usage: harness/run_test.sh <scenario-file> [run-name] [--reload] [--pathfinding] [--no-stamina]
+# Usage: .harness/run_test.sh <scenario-file> [run-name] [--reload] [--pathfinding] [--no-stamina]
 #   --reload        after the scenario, stop the server, start it again on the same
 #                   world, and log the reloaded mobs for a few seconds.
 #   --pathfinding   also enable the mobs_pathfinding companion mod
@@ -77,8 +77,8 @@ fi
 if [ -n "$USE_PATHFINDING" ]; then
   cp -r "$ROOT/mobs_pathfinding" "$RUNDIR/world/worldmods/mobs_pathfinding"
 fi
-cp -r "$ROOT/harness/stamina_test" "$RUNDIR/world/worldmods/stamina_test"
-[ -f "$ROOT/harness/extra_settings.conf" ] && cp "$ROOT/harness/extra_settings.conf" "$RUNDIR/extra.conf"
+cp -r "$ROOT/.harness/stamina_test" "$RUNDIR/world/worldmods/stamina_test"
+[ -f "$ROOT/.harness/extra_settings.conf" ] && cp "$ROOT/.harness/extra_settings.conf" "$RUNDIR/extra.conf"
 
 cp "$SCENARIO" "$RUNDIR/world/harness/scenario.txt"
 

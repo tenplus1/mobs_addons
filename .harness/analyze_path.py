@@ -2,8 +2,8 @@
 """Pass/fail analysis for the pathfinding harness scenarios.
 
 Usage:
-  harness/analyze_path.py <run-dir-or-csv> <test-name>
-  harness/analyze_path.py --suite <runs-prefix>
+  .harness/analyze_path.py <run-dir-or-csv> <test-name>
+  .harness/analyze_path.py --suite <runs-prefix>
 
 test-name is one of:
   stairs_full, stairs_full_neg, stairs_full_side, stairs_node, stairs_node_neg,

@@ -6,7 +6,7 @@ Runs a dedicated Luanti server on a flat world plus a real Luanti client under i
 
 The harness needs the stock Minetest Game, Mobs Redo, and Mobs Redo monsters, which are not committed. Fetch them from ContentDB into `upstream/` (already-present folders are skipped):
 
-    harness/setup.sh
+    .harness/setup.sh
 
 It needs `curl`, `unzip`, and `python3`. Running the tests also needs a Luanti 5.x server and client plus `Xvfb`. The scripts accept `luantiserver` or `minetestserver`, and `luanti` or `minetest`. If only the client binary is installed, the server is started with `luanti --server`.
 
@@ -14,24 +14,24 @@ It needs `curl`, `unzip`, and `python3`. Running the tests also needs a Luanti 5
 
 Commands below are run from the repository root.
 
-    harness/run_test.sh <scenario-file> [run-name] [--reload] [--pathfinding] [--no-stamina]
+    .harness/run_test.sh <scenario-file> [run-name] [--reload] [--pathfinding] [--no-stamina]
 
 Example:
 
-    harness/run_test.sh harness/scenarios/chase.txt chase1 --reload
-    python3 harness/analyze.py runs/chase1/mob_log.csv
+    .harness/run_test.sh .harness/scenarios/chase.txt chase1 --reload
+    python3 .harness/analyze.py runs/chase1/mob_log.csv
 
 `--reload` stops the server after the scenario, starts it again on the same world, reconnects the client, and writes `mob_log_reload.csv`. `--pathfinding` copies `mobs_pathfinding` into the test world. `--no-stamina` leaves `mobs_stamina` out.
 
-Pathfinding scenarios live in `harness/scenarios/` (`stairs_full`, `stairs_node`, `far_stairs`, `wall`, `opening`, `decor`, `narrow_gap`, `flat`, `pillar`, `chase_both`). Run the whole suite and print pass/fail with:
+Pathfinding scenarios live in `.harness/scenarios/` (`stairs_full`, `stairs_node`, `far_stairs`, `wall`, `opening`, `decor`, `narrow_gap`, `flat`, `pillar`, `chase_both`). Run the whole suite and print pass/fail with:
 
-    harness/run_suite.sh baseline
-    harness/run_suite.sh pathfinding
-    python3 harness/analyze_path.py runs/pathfinding_stairs_full stairs_full
+    .harness/run_suite.sh baseline
+    .harness/run_suite.sh pathfinding
+    python3 .harness/analyze_path.py runs/pathfinding_stairs_full stairs_full
 
 Results go to `runs/<run-name>/`: `mob_log.csv`, `server.log`, `client.log`, and the world.
 
-Extra server settings can be put in `harness/extra_settings.conf`.
+Extra server settings can be put in `.harness/extra_settings.conf`.
 
 ## Scenario file
 
@@ -54,6 +54,6 @@ time, id, entity, type, x, y, z, moved_speed (distance moved since previous log 
 ## Notes
 
 - Damage is enabled because Mobs Redo only targets players when damage is enabled. The test sets spawned monsters' damage to 0, marks the test player immortal, and places the player after join so a late map build cannot cause fall damage.
-- `harness/analyze_path.py` prints pass/fail for each pathfinding scenario from the live logs.
+- `.harness/analyze_path.py` prints pass/fail for each pathfinding scenario from the live logs.
 - Spawned test monsters have attack_animals and light_damage turned off so they chase the player.
 - Server shuts down with SIGINT at the end; server and client are stopped by the script.
