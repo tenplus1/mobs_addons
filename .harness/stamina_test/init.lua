@@ -343,7 +343,8 @@ local function build_map(name)
 		set_node(data, a, 4, 1, 5, air)
 		set_node(data, a, 4, 2, 5, air)
 	elseif name == "door_closed" or name == "door_disabled" or name == "door_locked"
-	or name == "door_too_small" then
+	or name == "door_too_small" or name == "door_rotated_closed"
+	or name == "door_rotated_open" then
 		-- Sealed room: the doorway at x=4, z=0 is the only way to the player.
 		fill_box(data, a, 4, 1, -6, 4, 3, 6, stone)
 		fill_box(data, a, -2, 1, -6, 10, 3, -6, stone)
@@ -355,6 +356,24 @@ local function build_map(name)
 		if name ~= "door_too_small" then
 			set_node(data, a, 4, 2, 0, air)
 		end
+	elseif name == "door_and_stairs" then
+		-- Sealed room with a doorway, then stairs up to a platform.
+		fill_box(data, a, 4, 1, -6, 4, 3, 6, stone)
+		fill_box(data, a, -2, 1, -6, 16, 3, -6, stone)
+		fill_box(data, a, -2, 1, 6, 16, 3, 6, stone)
+		fill_box(data, a, 16, 1, -6, 16, 8, 6, stone)
+		set_node(data, a, 4, 1, 0, air)
+		set_node(data, a, 4, 2, 0, air)
+		local i
+		for i = 1, 5 do
+			x = 6 + i
+			for y = 1, i do
+				for z = -2, 2 do
+					set_node(data, a, x, y, z, stone)
+				end
+			end
+		end
+		fill_box(data, a, 12, 5, -2, 15, 5, 2, stone)
 	elseif name == "opening_offcenter" then
 		fill_box(data, a, 4, 1, -8, 4, 3, 8, stone)
 		set_node(data, a, 4, 1, 3, air)
@@ -387,20 +406,33 @@ end
 place_map_doors = function(name)
 	door_watch = nil
 	if name ~= "door_closed" and name ~= "door_disabled" and name ~= "door_locked"
-	and name ~= "door_too_small" then
+	and name ~= "door_too_small" and name ~= "door_rotated_closed"
+	and name ~= "door_rotated_open" and name ~= "door_and_stairs" then
 		return
 	end
 	local pos = {x = 4, y = 1, z = 0}
 	local door_name = "doors:door_wood_a"
+	local param2 = 1
+	local state = 0
 	if name == "door_locked" then
 		door_name = "doors:door_steel_a"
+	elseif name == "door_rotated_closed" or name == "door_and_stairs" then
+		-- Rotated 90 degrees: _c is physically closed across the doorway.
+		door_name = "doors:door_wood_c"
+		param2 = 1
+		state = 1
+	elseif name == "door_rotated_open" then
+		-- Rotated 90 degrees: _a is physically open, flush against the jamb.
+		door_name = "doors:door_wood_a"
+		param2 = 2
+		state = 0
 	end
-	core.set_node(pos, {name = door_name, param2 = 1})
+	core.set_node(pos, {name = door_name, param2 = param2})
 	if name ~= "door_too_small" then
-		core.set_node({x = 4, y = 2, z = 0}, {name = "doors:hidden", param2 = 1})
+		core.set_node({x = 4, y = 2, z = 0}, {name = "doors:hidden", param2 = param2})
 	end
 	local meta = core.get_meta(pos)
-	meta:set_int("state", 0)
+	meta:set_int("state", state)
 	if name == "door_locked" then
 		meta:set_string("owner", "locker")
 	end

@@ -16,8 +16,9 @@ This mod watches chasing monsters and, when a straight walk cannot reach the pla
 - A step is allowed only when the collision box can sweep along that travel direction without hitting a wall. A gap that is too narrow for the box is not used.
 - Stair nodes and slabs are read from their collision boxes, so a stair is a half-step rather than a full block.
 - Line of sight is ignored. Seeing the player through air or glass does not skip the search.
-- Passage through a neighbour goes through a single hook. When door opening is enabled, a closed unlocked door is treated as passable only if the monster's collision box fits through the doorway with the door open. Surrounding walls, lintels, and jambs still block the search. Locked, owned, protected, and steel doors stay solid. A small extra step cost prefers a route that is already open.
-- While following a path, the monster opens a closed unlockable door on the next step and walks through. It does not toggle an already open door shut.
+- Passage through a neighbour goes through a single hook. Door blockage is judged from the door's real collision box and the monster's travel direction, not from the doors API open/closed state or `_a`/`_b`/`_c`/`_d` names. A rotated door can be physically open while the API calls it closed, and the reverse is also true.
+- When door opening is enabled, a physically closed unlocked door is treated as passable only if the monster's collision box fits through the doorway with that door ignored. Surrounding walls, lintels, jambs, and locked doors still block the search. Locked, owned, protected, and steel doors stay solid unless their current collision box already leaves the doorway physically open. A small extra step cost prefers a route that is already physically open.
+- While following a path, the monster toggles an unlockable door only when that door's real collision overlaps the walk. It does not toggle a doorway that is already physically open, including a rotated `_a` door.
 
 The search is not run every step. A monster keeps its current path until the player moves, the monster gets stuck, or the repath interval elapses. Failed searches wait for a cooldown. A per-step cap limits how many searches the server starts at once.
 

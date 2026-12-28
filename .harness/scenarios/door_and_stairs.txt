@@ -1,0 +1,8 @@
+player_name tester
+map door_and_stairs
+player_pos 13.5 5.5 0
+spawn mobs_monster:tree_monster 0 1.6 0
+wait_player 90
+mark door_and_stairs start
+hold 32
+mark door_and_stairs end

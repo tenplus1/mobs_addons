@@ -41,5 +41,8 @@ run_one door_disabled.txt door_disabled
 run_one door_locked.txt door_locked
 run_one door_too_small.txt door_too_small
 run_one opening_offcenter.txt opening_offcenter
+run_one door_rotated_closed.txt door_rotated_closed
+run_one door_rotated_open.txt door_rotated_open
+run_one door_and_stairs.txt door_and_stairs
 
 python3 "$SCRIPT_DIR/analyze_path.py" --suite "$ROOT/$PREFIX"
