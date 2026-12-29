@@ -20,7 +20,7 @@ This mod watches ground mobs that are attacking or following and, when a straigh
 - Stair nodes and slabs are read from their collision boxes, so a stair is a half-step rather than a full block.
 - Line of sight is ignored. Seeing the target through air or glass does not skip the search.
 - Passage through a neighbour goes through a single hook. Door blockage is judged from the door's real collision box and the mob's travel direction, not from the doors API open/closed state or `_a`/`_b`/`_c`/`_d` names. A rotated door can be physically open while the API calls it closed, and the reverse is also true.
-- When door opening is enabled, a physically closed unlocked door is treated as passable for monsters and NPCs only if the mob's collision box fits through the doorway with that door ignored. Surrounding walls, lintels, jambs, and locked doors still block the search. Locked, owned, protected, and steel doors stay solid unless their current collision box already leaves the doorway physically open. A small extra step cost prefers a route that is already physically open. Animals treat a closed door as solid even when the setting is on.
+- When door opening is enabled, a physically closed unlocked door is treated as passable for monsters and NPCs only if the mob's collision box fits through the doorway with that door ignored. Surrounding walls, lintels, jambs, and locked doors still block the search. Locked, owned, `doors_protected`, and steel doors stay solid. Area protection from mods such as areas does not count as a lock unless `mobs_pathfinding_doors_ignore_protection` is off. These doors stay solid unless their current collision box already leaves the doorway physically open. A small extra step cost prefers a route that is already physically open. Animals treat a closed door as solid even when the setting is on.
 - While following a path, a monster or NPC toggles an unlockable door only when that door's real collision overlaps the walk. It does not toggle a doorway that is already physically open, including a rotated `_a` door. Animals never toggle a door.
 
 The search is not run every step. A mob keeps its current path until the target moves, the mob gets stuck, or the repath interval elapses. Failed searches wait for a cooldown. A per-step cap limits how many searches the server starts at once.
@@ -35,6 +35,7 @@ If no path exists, for example a target on a tall pillar, the mob stops searchin
 | --- | --- | --- |
 | `mobs_pathfinding_enable` | true | Turn the companion pathfinding on or off |
 | `mobs_pathfinding_open_doors` | true | Let attacking or following monsters and NPCs open closed unlocked doors they can fit through. Animals never open doors |
+| `mobs_pathfinding_doors_ignore_protection` | true | Let monsters and NPCs open unlocked doors inside protected areas. Locked, owned, and steel doors stay shut either way. Set false to make mobs respect area protection |
 | `mobs_pathfinding_search_range` | 22 | How far a search may travel from the mob |
 | `mobs_pathfinding_max_nodes` | 1800 | Maximum cells one search may visit |
 | `mobs_pathfinding_repath_interval` | 0.8 | Seconds between searches while following a path |

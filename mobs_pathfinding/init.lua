@@ -11,6 +11,10 @@ end
 
 local enabled = settings:get_bool("mobs_pathfinding_enable") ~= false
 local open_doors = settings:get_bool("mobs_pathfinding_open_doors") ~= false
+-- Area protection (areas, protector, and similar mods) does not lock an
+-- unlocked door. Set false to keep mobs from opening doors in protected areas.
+local doors_ignore_protection =
+	settings:get_bool("mobs_pathfinding_doors_ignore_protection") ~= false
 local search_range = setting_num("search_range", 22)
 local max_nodes = setting_num("max_nodes", 1800)
 local repath_interval = setting_num("repath_interval", 0.8)
@@ -94,12 +98,20 @@ local function is_upright_door(node, def)
 	return false
 end
 
--- Locked, owned, protected, and steel doors stay shut.
+-- Locked, owned, and steel doors stay shut. Doors Redo marks a door locked
+-- with owner and a protected door with doors_protected. Area protection is
+-- not a door lock unless mobs_pathfinding_doors_ignore_protection is false.
 local function door_is_locked(x, y, z, node, def)
 	if def and def.protected then return true end
 	local meta = core.get_meta({x = x, y = y, z = z})
-	if meta and meta:get_string("owner") ~= "" then return true end
-	if core.is_protected({x = x, y = y, z = z}, "") then return true end
+	if meta then
+		if meta:get_string("owner") ~= "" then return true end
+		if meta:get_string("doors_protected") ~= "" then return true end
+	end
+	if not doors_ignore_protection
+			and core.is_protected({x = x, y = y, z = z}, "") then
+		return true
+	end
 	return false
 end
 
