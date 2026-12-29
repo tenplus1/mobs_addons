@@ -1,2 +1,2 @@
-/.harness/ export-ignore
 /.tests/ export-ignore
+/AGENTS.md export-ignore

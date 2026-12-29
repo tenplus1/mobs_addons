@@ -1,8 +1,0 @@
-player_name tester
-map stairs_node
-player_pos 16.5 5.5 2.4
-spawn mobs_monster:tree_monster 16.5 1.6 5.6
-wait_player 90
-mark climb start
-hold 28
-mark climb end

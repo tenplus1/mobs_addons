@@ -1,8 +1,0 @@
-player_name tester
-map flat
-player_pos 0 0.5 0
-spawn mobs_monster:tree_monster 0 1.6 8
-wait_player 90
-mark flat start
-hold 12
-mark flat end

@@ -4,7 +4,6 @@ local world = core.get_worldpath()
 local dir = world .. "/vl_test"
 local PLAYER = "tester"
 local ZOMBIE = "mobs_mc:zombie"
-local REDO = "mobs_monster:tree_monster"
 
 core.mkdir(dir)
 
@@ -45,7 +44,6 @@ local spawned = false
 local finished = false
 local join_time = nil
 local mob_obj = nil
-local redo_obj = nil
 local saw_sprint = false
 local saw_winded = false
 local max_speed = 0
@@ -151,19 +149,24 @@ local function build_door_room()
 	end
 end
 
+local function is_door_case()
+	return scenario == "door_iron" or scenario == "door_disabled"
+		or scenario == "door_dir0" or scenario == "door_dir1"
+		or scenario == "door_dir2" or scenario == "door_dir3"
+end
+
 local function build_map()
 	if built then return end
 	built = true
 	core.load_area({x = -16, y = -2, z = -12}, {x = 24, y = 12, z = 12})
 	fill_floor()
-	if scenario == "wall" or scenario == "stock_wall" or scenario == "together" or scenario == "coexist" or scenario == "follow" then
+	if scenario == "wall" or scenario == "stock_wall" or scenario == "together" or scenario == "follow" then
 		build_wall()
 	elseif scenario == "stairs" or scenario == "stock_stairs" then
 		build_stairs()
 	elseif scenario == "far_stairs" or scenario == "stock_far_stairs" then
 		build_far_stairs()
-	elseif scenario == "door_wood" or scenario == "door_iron" or scenario == "door_disabled"
-	or scenario == "door_dir0" or scenario == "door_dir1" or scenario == "door_dir2" or scenario == "door_dir3" then
+	elseif is_door_case() then
 		build_door_room()
 		if scenario == "door_iron" then
 			place_door("mcl_doors:iron_door")
@@ -180,8 +183,7 @@ local function player_hold_pos()
 	if scenario == "far_stairs" or scenario == "stock_far_stairs" then
 		return {x = 0, y = 5.1, z = 0}
 	end
-	if scenario == "door_wood" or scenario == "door_iron" or scenario == "door_disabled"
-	or scenario == "door_dir0" or scenario == "door_dir1" or scenario == "door_dir2" or scenario == "door_dir3" then
+	if is_door_case() then
 		return {x = 8, y = 1.1, z = 0}
 	end
 	if scenario == "stamina" then
@@ -258,7 +260,7 @@ core.register_globalstep(function(dtime)
 			local found
 			for _, other in ipairs(core.get_objects_inside_radius({x = 0, y = 1, z = 0}, 20)) do
 				local e = other:get_luaentity()
-				if e and e.name == ZOMBIE and e.mobs_health_custom then
+				if e and e.name == ZOMBIE and e.vl_mobs_health_custom then
 					found = e
 				end
 			end
@@ -275,7 +277,7 @@ core.register_globalstep(function(dtime)
 			finish(true, "reload health=" .. tostring(found.health) .. " max=" .. tostring(found.initial_properties and found.initial_properties.hp_max))
 			return
 		end
-		local ok, msg = cmd("mobs_health", ZOMBIE .. " 40")
+		local ok, msg = cmd("vl_mobs_health", ZOMBIE .. " 40")
 		if not ok then
 			finish(false, "override failed: " .. tostring(msg))
 			return
@@ -302,8 +304,8 @@ core.register_globalstep(function(dtime)
 			finish(false, "species def mutated to " .. tostring(stock))
 			return
 		end
-		ent.mobs_health_custom = true
-		ok, msg = cmd("mobs_health_spawn", ZOMBIE .. " 55")
+		ent.vl_mobs_health_custom = true
+		ok, msg = cmd("vl_mobs_health_spawn", ZOMBIE .. " 55")
 		if not ok then
 			finish(false, "spawn command failed: " .. tostring(msg))
 			return
@@ -313,14 +315,14 @@ core.register_globalstep(function(dtime)
 			local e = other:get_luaentity()
 			if e and e.name == ZOMBIE and e.health == 55 then
 				found = true
-				e.mobs_health_custom = true
+				e.vl_mobs_health_custom = true
 			end
 		end
 		if not found then
 			finish(false, "custom spawn health not found")
 			return
 		end
-		ok, msg = cmd("mobs_health", ZOMBIE .. " reset")
+		ok, msg = cmd("vl_mobs_health", ZOMBIE .. " reset")
 		if not ok then
 			finish(false, "reset failed: " .. tostring(msg))
 			return
@@ -384,12 +386,6 @@ core.register_globalstep(function(dtime)
 		build_map()
 		mob_obj = core.add_entity(spawn_pos(), ZOMBIE)
 		force_attack(mob_obj, player)
-		if scenario == "coexist" and core.registered_entities[REDO] then
-			redo_obj = core.add_entity({x = 0, y = 1.1, z = 6}, REDO)
-			local redo = redo_obj and redo_obj:get_luaentity()
-			if redo then redo.damage = 0 end
-			force_attack(redo_obj, player)
-		end
 		if not mob_obj then
 			finish(false, "could not spawn zombie")
 		end
@@ -454,24 +450,17 @@ core.register_globalstep(function(dtime)
 		return
 	end
 
-	if reached or (scenario == "wall" or scenario == "together" or scenario == "coexist" or scenario == "door_wood"
-	or scenario == "door_dir0" or scenario == "door_dir1" or scenario == "door_dir2" or scenario == "door_dir3") and crossed and reached then
-		if scenario == "coexist" then
-			local redo = redo_obj and redo_obj:get_luaentity()
-			if not redo or not redo.stamina_state then
-				finish(false, "redo mob was not wrapped")
-				return
-			end
-		end
+	if reached or (scenario == "wall" or scenario == "together"
+	or scenario == "door_dir0" or scenario == "door_dir1"
+	or scenario == "door_dir2" or scenario == "door_dir3") and crossed and reached then
 		finish(true, string.format("reached t=%.1f x=%.2f y=%.2f", join_time, pos.x, pos.y))
 		return
 	end
 
 	local limit = 24
-	if scenario == "coexist" then limit = 32 end
 	if scenario == "follow" or scenario == "smoke" then limit = 16 end
 	if join_time > limit then
-			finish(false, string.format("ended x=%.2f y=%.2f z=%.2f path=%s state=%s",
-				pos.x, pos.y, pos.z, tostring(ent.pathfinding_state), tostring(ent.state)))
+		finish(false, string.format("ended x=%.2f y=%.2f z=%.2f path=%s state=%s",
+			pos.x, pos.y, pos.z, tostring(ent.pathfinding_state), tostring(ent.state)))
 	end
 end)

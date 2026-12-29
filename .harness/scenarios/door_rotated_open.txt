@@ -1,8 +1,0 @@
-player_name tester
-map door_rotated_open
-player_pos 8 0.5 0
-spawn mobs_monster:tree_monster 0 1.6 0
-wait_player 90
-mark door_rotated_open start
-hold 24
-mark door_rotated_open end

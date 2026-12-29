@@ -1,9 +1,0 @@
-player_name tester
-map door_disabled
-setting mobs_pathfinding_open_doors false
-player_pos 8 0.5 0
-spawn mobs_monster:tree_monster 0 1.6 0
-wait_player 90
-mark door_disabled start
-hold 18
-mark door_disabled end

@@ -5,13 +5,85 @@ set -u
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$SCRIPT_DIR/../.." && pwd)
-RUNDIR=${1:-$ROOT/runs/voxelibre}
 PORT=30170
 DISPLAY_NUM=:93
 PLAYER=tester
 GAME_URL=https://cdn.content.luanti.org/uploads/3e11bd7181.zip
 
+DEFAULT_CASES="wall stairs far_stairs door_dir0 door_dir1 door_dir2 door_dir3 door_iron door_disabled follow stamina health health_reload together smoke"
+QUICK_CASES="wall stairs door_dir1 stamina health"
+STOCK_CASES="stock_wall stock_stairs stock_far_stairs"
+
 export PATH="/usr/games:/usr/local/games:$PATH"
+
+usage() {
+  echo "Usage: $0 [--stock] [quick | case ...]" >&2
+  echo "Default cases: $DEFAULT_CASES" >&2
+  echo "Quick preset: $QUICK_CASES" >&2
+  echo "Stock cases (opt-in): $STOCK_CASES" >&2
+}
+
+WANT_STOCK=0
+CASES=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --stock)
+      WANT_STOCK=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    quick)
+      if [ -n "$CASES" ]; then
+        echo "quick cannot be mixed with case names" >&2
+        exit 1
+      fi
+      CASES=$QUICK_CASES
+      shift
+      if [ $# -gt 0 ] && [ "$1" != "--stock" ]; then
+        echo "quick cannot be mixed with case names" >&2
+        exit 1
+      fi
+      ;;
+    *)
+      CASES="$CASES $1"
+      shift
+      ;;
+  esac
+done
+
+if [ -z "$CASES" ]; then
+  if [ "$WANT_STOCK" = 1 ]; then
+    CASES=$STOCK_CASES
+  else
+    CASES=$DEFAULT_CASES
+  fi
+elif [ "$WANT_STOCK" = 1 ]; then
+  CASES="$STOCK_CASES $CASES"
+fi
+
+# health_reload needs the world saved by the health case.
+NEED_HEALTH=0
+for scenario in $CASES; do
+  if [ "$scenario" = "health_reload" ]; then
+    NEED_HEALTH=1
+  fi
+done
+if [ "$NEED_HEALTH" = 1 ]; then
+  HAS_HEALTH=0
+  for scenario in $CASES; do
+    if [ "$scenario" = "health" ]; then
+      HAS_HEALTH=1
+    fi
+  done
+  if [ "$HAS_HEALTH" = 0 ]; then
+    CASES="health $CASES"
+  fi
+fi
+
+RUNDIR=$ROOT/runs/voxelibre
 
 if command -v luantiserver >/dev/null 2>&1; then
   SERVER_BIN=luantiserver
@@ -47,9 +119,9 @@ elif [ -d "$ROOT/upstream/VoxeLibre" ]; then
 else
   mkdir -p "$ROOT/upstream" "$ROOT/downloads"
   echo "downloading VoxeLibre 0.92.4"
-  curl -fsSL -o "$ROOT/downloads/voxellibre.zip" "$GAME_URL"
+  curl -fsSL -o "$ROOT/downloads/voxelibre.zip" "$GAME_URL"
   tmp=$(mktemp -d)
-  unzip -q "$ROOT/downloads/voxellibre.zip" -d "$tmp"
+  unzip -q "$ROOT/downloads/voxelibre.zip" -d "$tmp"
   if [ -d "$tmp/mineclone2" ]; then
     mv "$tmp/mineclone2" "$ROOT/upstream/mineclone2"
   else
@@ -83,36 +155,54 @@ sleep 1
 
 FAILED=0
 
+addons_for() {
+  case "$1" in
+    stock_wall|stock_stairs|stock_far_stairs) echo stock ;;
+    stamina) echo stamina ;;
+    health|health_reload) echo health ;;
+    together|smoke) echo addons ;;
+    *) echo path ;;
+  esac
+}
+
+extra_for() {
+  if [ "$1" = "door_disabled" ]; then
+    echo "vl_mobs_pathfinding_open_doors = false"
+  fi
+}
+
+copy_addons() {
+  local addons=$1
+  local dest=$2
+  if [ "$addons" = "path" ] || [ "$addons" = "addons" ]; then
+    cp -r "$ROOT/vl_mobs_pathfinding" "$dest/vl_mobs_pathfinding"
+  fi
+  if [ "$addons" = "addons" ] || [ "$addons" = "stamina" ]; then
+    cp -r "$ROOT/vl_mobs_stamina" "$dest/vl_mobs_stamina"
+  fi
+  if [ "$addons" = "addons" ] || [ "$addons" = "health" ]; then
+    cp -r "$ROOT/vl_mobs_health" "$dest/vl_mobs_health"
+  fi
+}
+
+print_fail_details() {
+  local case_dir=$1
+  cat "$case_dir/world/vl_test/results.txt" 2>/dev/null || echo "(no results)"
+  if grep -E "ERROR|LuaError|ModError|stack traceback" "$case_dir/server.log" "$case_dir/server.stdout" >/dev/null 2>&1; then
+    grep -E "ERROR|LuaError|ModError|stack traceback" "$case_dir/server.log" | head -8
+  fi
+}
+
 run_case() {
   local scenario=$1
-  local addons=$2
-  local extra=$3
+  local addons
+  local extra
+  addons=$(addons_for "$scenario")
+  extra=$(extra_for "$scenario")
   local case_dir=$RUNDIR/$scenario
   rm -rf "$case_dir"
   mkdir -p "$case_dir/world/worldmods" "$case_dir/world/vl_test"
-  cp -r "$ROOT/mobs_compat" "$case_dir/world/worldmods/mobs_compat"
-  if [ "$addons" = "path" ] || [ "$addons" = "addons" ] || [ "$addons" = "coexist" ]; then
-    cp -r "$ROOT/mobs_pathfinding" "$case_dir/world/worldmods/mobs_pathfinding"
-  fi
-  if [ "$addons" = "addons" ] || [ "$addons" = "coexist" ]; then
-    cp -r "$ROOT/mobs_stamina" "$case_dir/world/worldmods/mobs_stamina"
-    cp -r "$ROOT/mobs_health" "$case_dir/world/worldmods/mobs_health"
-  fi
-  if [ "$addons" = "stamina" ]; then
-    cp -r "$ROOT/mobs_stamina" "$case_dir/world/worldmods/mobs_stamina"
-  fi
-  if [ "$addons" = "health" ]; then
-    cp -r "$ROOT/mobs_health" "$case_dir/world/worldmods/mobs_health"
-  fi
-  if [ "$addons" = "coexist" ]; then
-    if [ ! -d "$ROOT/upstream/mobs" ] || [ ! -d "$ROOT/upstream/mobs_monster" ]; then
-      echo "Mobs Redo missing; run .harness/setup.sh" >&2
-      FAILED=1
-      return
-    fi
-    cp -r "$ROOT/upstream/mobs" "$case_dir/world/worldmods/mobs"
-    cp -r "$ROOT/upstream/mobs_monster" "$case_dir/world/worldmods/mobs_monster"
-  fi
+  copy_addons "$addons" "$case_dir/world/worldmods"
   cp -r "$ROOT/.tests/voxelibre/vl_test" "$case_dir/world/worldmods/vl_test"
   printf '%s\n' "$scenario" > "$case_dir/world/vl_test/scenario.txt"
 
@@ -172,40 +262,44 @@ EOF
   SERVER_PID=
   sleep 1
 
-  echo "== $scenario =="
-  cat "$case_dir/world/vl_test/results.txt" 2>/dev/null || echo "(no results)"
+  local result
+  result=$(head -n 1 "$case_dir/world/vl_test/results.txt" 2>/dev/null || true)
+  local lua_err=0
   if grep -E "ERROR|LuaError|ModError|stack traceback" "$case_dir/server.log" "$case_dir/server.stdout" >/dev/null 2>&1; then
-    echo "Lua errors in $scenario"
-    grep -E "ERROR|LuaError|ModError|stack traceback" "$case_dir/server.log" | head -8
-    FAILED=1
+    lua_err=1
   fi
+
   if [ "$addons" = "stock" ]; then
-    echo "STOCK $scenario recorded"
-  elif [ "$ok" != 1 ] || grep -q "^FAIL " "$case_dir/world/vl_test/results.txt" 2>/dev/null; then
-    echo "CASE FAILED $scenario"
+    if [ -n "$result" ]; then
+      echo "STOCK $result"
+    else
+      echo "STOCK $scenario (no result)"
+    fi
+    if [ "$lua_err" = 1 ]; then
+      echo "FAIL $scenario lua errors"
+      print_fail_details "$case_dir"
+      FAILED=1
+    fi
+    return
+  fi
+
+  if [ "$ok" = 1 ] && [ "$lua_err" = 0 ] && ! grep -q "^FAIL " "$case_dir/world/vl_test/results.txt" 2>/dev/null; then
+    echo "${result:-PASS $scenario}"
+  else
+    echo "FAIL $scenario"
+    print_fail_details "$case_dir"
     FAILED=1
   fi
 }
 
-run_case stock_wall stock ""
-run_case stock_stairs stock ""
-run_case stock_far_stairs stock ""
-run_case wall path ""
-run_case stairs path ""
-run_case far_stairs path ""
-run_case door_wood path ""
-run_case door_dir0 path ""
-run_case door_dir1 path ""
-run_case door_dir2 path ""
-run_case door_dir3 path ""
-run_case door_iron path ""
-run_case door_disabled path "mobs_pathfinding_open_doors = false"
-run_case follow path ""
-run_case stamina stamina ""
-run_case health health ""
-# Reload the health world and check the custom mob again.
-if [ -d "$RUNDIR/health/world" ]; then
-  case_dir=$RUNDIR/health_reload
+run_health_reload() {
+  if [ ! -d "$RUNDIR/health/world" ]; then
+    echo "FAIL health_reload"
+    echo "health world missing"
+    FAILED=1
+    return
+  fi
+  local case_dir=$RUNDIR/health_reload
   rm -rf "$case_dir"
   mkdir -p "$case_dir"
   cp -a "$RUNDIR/health/world" "$case_dir/world"
@@ -215,6 +309,7 @@ if [ -d "$RUNDIR/health/world" ]; then
   "$SERVER_BIN" $SERVER_MODE --world "$case_dir/world" --gameid mineclone2 --config "$case_dir/server.conf" \
     --port $PORT --logfile "$case_dir/server.log" > "$case_dir/server.stdout" 2>&1 &
   SERVER_PID=$!
+  local i
   for i in $(seq 1 40); do
     grep -q "listening on" "$case_dir/server.log" 2>/dev/null && break
     sleep 0.5
@@ -222,7 +317,7 @@ if [ -d "$RUNDIR/health/world" ]; then
   DISPLAY=$DISPLAY_NUM LIBGL_ALWAYS_SOFTWARE=1 "$CLIENT_BIN" --go --address 127.0.0.1 --port $PORT \
     --name $PLAYER --password "" --logfile "$case_dir/client.log" > "$case_dir/client.stdout" 2>&1 &
   CLIENT_PID=$!
-  ok=0
+  local ok=0
   for i in $(seq 1 40); do
     [ -f "$case_dir/world/vl_test/done.txt" ] && ok=1 && break
     kill -0 $SERVER_PID 2>/dev/null || break
@@ -233,16 +328,33 @@ if [ -d "$RUNDIR/health/world" ]; then
   kill -INT $SERVER_PID 2>/dev/null
   wait $SERVER_PID 2>/dev/null
   SERVER_PID=
-  echo "== health_reload =="
-  cat "$case_dir/world/vl_test/results.txt" 2>/dev/null || echo "(no results)"
-  if [ "$ok" != 1 ] || grep -q "^FAIL " "$case_dir/world/vl_test/results.txt" 2>/dev/null; then
-    echo "CASE FAILED health_reload"
+  local result
+  result=$(head -n 1 "$case_dir/world/vl_test/results.txt" 2>/dev/null || true)
+  if [ "$ok" = 1 ] && ! grep -q "^FAIL " "$case_dir/world/vl_test/results.txt" 2>/dev/null; then
+    echo "${result:-PASS health_reload}"
+  else
+    echo "FAIL health_reload"
+    print_fail_details "$case_dir"
     FAILED=1
   fi
-fi
-run_case together addons ""
-run_case smoke addons ""
-run_case coexist coexist ""
+}
+
+for scenario in $CASES; do
+  case "$scenario" in
+    wall|stairs|far_stairs|door_dir0|door_dir1|door_dir2|door_dir3|door_iron|door_disabled|follow|stamina|health|health_reload|together|smoke|stock_wall|stock_stairs|stock_far_stairs)
+      ;;
+    *)
+      echo "unknown case: $scenario" >&2
+      usage
+      exit 1
+      ;;
+  esac
+  if [ "$scenario" = "health_reload" ]; then
+    run_health_reload
+  else
+    run_case "$scenario"
+  fi
+done
 
 if [ "$FAILED" != 0 ]; then
   echo "TEST FAILED"
