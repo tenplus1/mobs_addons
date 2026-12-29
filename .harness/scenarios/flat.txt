@@ -6,3 +6,4 @@ wait_player 90
 mark flat start
 hold 12
 mark flat end
+stop_on_goal flat

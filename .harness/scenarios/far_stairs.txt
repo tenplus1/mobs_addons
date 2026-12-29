@@ -6,3 +6,4 @@ wait_player 90
 mark detour start
 hold 32
 mark detour end
+stop_on_goal platform

@@ -6,3 +6,4 @@ wait_player 90
 mark opening start
 hold 22
 mark opening end
+stop_on_goal player

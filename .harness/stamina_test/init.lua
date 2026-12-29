@@ -51,12 +51,13 @@ end
 --   wield <item>                     (player holds this item)
 --   follow player                    (spawned animals follow the player)
 --   attack_entity <entity>           (spawned monsters attack this entity)
+--   stop_on_goal <kind>              (end a hold shortly after the goal is reached)
 --   detect                           (do not force monsters to attack; they must notice)
 --   keep_damage                      (leave monster damage on and log player health)
 local scenario = {
 	spawns = {}, steps = {}, player_name = "tester", map = "flat",
 	follow_player = false, attack_entity = nil, wield = nil,
-	detect = false, keep_damage = false
+	detect = false, keep_damage = false, stop_on_goal = nil
 }
 
 local function load_scenario()
@@ -112,6 +113,8 @@ local function load_scenario()
 			scenario.detect = true
 		elseif word == "keep_damage" then
 			scenario.keep_damage = true
+		elseif word == "stop_on_goal" then
+			scenario.stop_on_goal = words[2] or "player"
 		end
 	end
 end
@@ -323,6 +326,11 @@ local log_timer = 0
 local spawned = false
 local player_placed = false
 local door_watch = nil
+local goal_seen_at = nil
+local door_opened = false
+local door_toggled = false
+local door_left_a = false
+local door_slammed = false
 
 local function open_log()
 	log = io.open(dir .. "/mob_log.csv", "w")
@@ -810,6 +818,84 @@ local function horizontal_speed(v)
 	return math.sqrt(v.x * v.x + v.z * v.z)
 end
 
+local function xz_dist(ax, az, bx, bz)
+	local dx = ax - bx
+	local dz = az - bz
+	return math.sqrt(dx * dx + dz * dz)
+end
+
+local function note_door()
+	if not door_watch then return end
+	local node = core.get_node(door_watch)
+	local tail = string.sub(node.name, -2)
+	if door_is_open_at(door_watch) then door_opened = true end
+	if tail == "_a" or tail == "_b" then door_toggled = true end
+	if node.name ~= "doors:door_wood_a" then door_left_a = true end
+	if tail == "_c" or tail == "_d" then door_slammed = true end
+end
+
+local function tree_near_player(max_dist, max_dy)
+	local p = player()
+	local obj = find_entity("mobs_monster:tree_monster")
+	if not p or not obj then return false, nil end
+	local pos = obj:get_pos()
+	local pp = p:get_pos()
+	if not pos or not pp then return false, nil end
+	if xz_dist(pos.x, pos.z, pp.x, pp.z) > max_dist then return false, pos end
+	if math.abs(pp.y - (pos.y - 1.0)) > max_dy then return false, pos end
+	return true, pos
+end
+
+local function goal_reached()
+	local kind = scenario.stop_on_goal
+	if not kind then return false end
+	note_door()
+	if kind == "player" then
+		return tree_near_player(2.8, 1.8)
+	end
+	if kind == "flat" then
+		local p = player()
+		local obj = find_entity("mobs_monster:tree_monster")
+		if not p or not obj then return false end
+		local pos = obj:get_pos()
+		local pp = p:get_pos()
+		if not pos or not pp then return false end
+		return xz_dist(pos.x, pos.z, pp.x, pp.z) <= 2.4
+	end
+	if kind == "platform" then
+		local near, pos = tree_near_player(3.2, 8)
+		return near and pos and pos.y >= 6.2
+	end
+	if kind == "door_closed" then
+		local near, pos = tree_near_player(2.8, 1.8)
+		return near and pos and pos.x >= 4.6 and door_opened
+	end
+	if kind == "door_rotated_closed" then
+		local near, pos = tree_near_player(2.8, 1.8)
+		return near and pos and pos.x >= 4.6 and door_toggled
+	end
+	if kind == "door_rotated_open" then
+		local near, pos = tree_near_player(2.8, 1.8)
+		return near and pos and pos.x >= 4.6 and (not door_left_a) and (not door_slammed)
+	end
+	if kind == "door_and_stairs" then
+		local near, pos = tree_near_player(3.2, 1.8)
+		return near and pos and pos.y >= 6.2 and door_toggled
+	end
+	if kind == "prey" then
+		local mob = find_entity("mobs_monster:tree_monster")
+		local prey = find_entity("stamina_test:stand_animal")
+		if not mob or not prey then return false end
+		local pos = mob:get_pos()
+		local other = prey:get_pos()
+		if not pos or not other then return false end
+		if pos.x < 4.6 then return false end
+		if xz_dist(pos.x, pos.z, other.x, other.z) > 2.8 then return false end
+		return math.abs(other.y - (pos.y - 1.0)) <= 1.8
+	end
+	return false
+end
+
 local function log_mobs(dtime)
 	local p = player()
 	local ppos = p and p:get_pos() or {x = 0, y = 0, z = 0}
@@ -906,6 +992,19 @@ core.register_globalstep(function(dtime)
 	if log_timer >= 0.2 then
 		log_timer = 0
 		log_mobs(dtime)
+	end
+
+	if scenario.stop_on_goal then
+		if goal_reached() then
+			if not goal_seen_at then
+				goal_seen_at = elapsed
+			elseif elapsed >= goal_seen_at + 1.5 then
+				finished = true
+				write_file(dir .. "/done.txt", "done\n")
+				core.log("action", "[stamina_test] scenario finished early")
+				return
+			end
+		end
 	end
 
 	if step_done() then
