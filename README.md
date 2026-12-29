@@ -26,9 +26,9 @@ To install just one add-on, copy that add-on's folder (for example `mobs_stamina
 
 ## Testing
 
-[`.harness/`](.harness/) holds a live test harness: a dedicated Luanti server on a flat world plus a real Luanti client under Xvfb, with a test mod that drives the player along a scripted route and logs every mob. See [`.harness/README.md`](.harness/README.md).
+[`.harness/`](https://github.com/thelabcat/mobs_addons/tree/master/.harness/) holds a live test harness: a dedicated Luanti server on a flat world plus a real Luanti client under Xvfb, with a test mod that drives the player along a scripted route and logs every mob. See [`.harness/README.md`](https://github.com/thelabcat/mobs_addons/blob/master/.harness/README.md).
 
-[`.tests/mobs_health/`](.tests/mobs_health/) runs a live server check for species health overrides, restart persistence, reset, custom spawn health, and damage.
+[`.tests/mobs_health/`](https://github.com/thelabcat/mobs_addons/tree/master/.tests/mobs_health/) runs a live server check for species health overrides, restart persistence, reset, custom spawn health, and damage.
 
 ## License
 
