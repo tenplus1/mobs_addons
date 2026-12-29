@@ -1,16 +1,19 @@
 # mobs_addons
 
-Companion mods for [Mobs Redo](https://content.luanti.org/packages/TenPlus1/mobs/) (mod name `mobs`) in Luanti. Each add-on is its own mod, so stock Mobs Redo does not need to be modified or replaced.
+Companion mods for [Mobs Redo](https://content.luanti.org/packages/TenPlus1/mobs/) (mod name `mobs`) and for VoxeLibre's own mob system (`mcl_mobs`). Each add-on is its own mod, so the stock mob APIs do not need to be modified or replaced.
 
 The repository is a Luanti modpack (`modpack.conf` at the root), so it can be cloned or unzipped straight into Luanti's `mods/` folder. Each companion mod inside it can still be enabled or disabled individually for each world.
+
+The add-ons depend on [`mobs_compat`](mobs_compat/), which must be enabled with them. It recognises Mobs Redo mobs and VoxeLibre mobs and leaves other mob systems alone. They do not require Mobs Redo in a plain VoxeLibre world. ContentDB and Luanti read `mobs` and `mcl_mobs` as optional dependencies.
 
 ## Mods
 
 | Mod | Description |
 | --- | --- |
-| [`mobs_stamina`](mobs_stamina/) | Gives Mobs Redo monsters a stamina pool so they can sprint while chasing a player and slow down when winded. |
-| [`mobs_health`](mobs_health/) | Lets an admin set Mobs Redo monster health per species for one world, and spawn a single monster with chosen health. |
-| [`mobs_pathfinding`](mobs_pathfinding/) | Lets Mobs Redo ground mobs walk around walls and climb stairs or ledges while attacking or following. Monsters and NPCs can open unlocked doors; animals cannot. |
+| [`mobs_compat`](mobs_compat/) | Shared helpers for Mobs Redo and VoxeLibre mobs. |
+| [`mobs_stamina`](mobs_stamina/) | Gives monsters a stamina pool so they can sprint while chasing a player and slow down when winded. |
+| [`mobs_health`](mobs_health/) | Lets an admin set monster health per species for one world, and spawn a single monster with chosen health. |
+| [`mobs_pathfinding`](mobs_pathfinding/) | Lets ground mobs walk around walls and climb stairs or ledges while attacking or following. Monsters and NPCs can open unlocked doors; animals cannot. |
 
 ## Install
 
@@ -22,13 +25,17 @@ git clone https://github.com/thelabcat/mobs_addons.git ~/.minetest/mods/mobs_add
 
 (The mods folder may be named `.luanti` instead of `.minetest`, depending on your install.) Then enable the companion mods you want for the world; each one can be toggled individually.
 
-To install just one add-on, copy that add-on's folder (for example `mobs_stamina`) into your world's `worldmods` folder or your mods folder, and enable it for the world. Each add-on depends on `mobs`.
+To install just one add-on, copy `mobs_compat` and that add-on's folder (for example `mobs_stamina`) into your world's `worldmods` folder or your mods folder, and enable them for the world.
 
 ## Testing
 
 [`.harness/`](https://github.com/thelabcat/mobs_addons/tree/master/.harness/) holds a live test harness: a dedicated Luanti server on a flat world plus a real Luanti client under Xvfb, with a test mod that drives the player along a scripted route and logs every mob. See [`.harness/README.md`](https://github.com/thelabcat/mobs_addons/blob/master/.harness/README.md).
 
 [`.tests/mobs_health/`](https://github.com/thelabcat/mobs_addons/tree/master/.tests/mobs_health/) runs a live server check for species health overrides, restart persistence, reset, custom spawn health, and damage.
+
+[`.tests/foreign_mob/`](https://github.com/thelabcat/mobs_addons/tree/master/.tests/foreign_mob/) checks that look-alike foreign mobs are left alone.
+
+[`.tests/voxelibre/`](https://github.com/thelabcat/mobs_addons/tree/master/.tests/voxelibre/) runs live VoxeLibre checks for pathfinding, doors, stamina, health, and Mobs Redo coexistence. It uses `upstream/mineclone2` when that folder is already present, otherwise it downloads VoxeLibre 0.92.4.
 
 ## License
 

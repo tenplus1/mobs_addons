@@ -51,6 +51,7 @@ cp -r "$ROOT/upstream/minetest_game" "$HOME/.minetest/games/minetest_game"
 for m in mobs mobs_monster; do
   cp -r "$ROOT/upstream/$m" "$RUNDIR/world/worldmods/$m"
 done
+cp -r "$ROOT/mobs_compat" "$RUNDIR/world/worldmods/mobs_compat"
 cp -r "$ROOT/mobs_stamina" "$RUNDIR/world/worldmods/mobs_stamina"
 cp -r "$ROOT/mobs_health" "$RUNDIR/world/worldmods/mobs_health"
 cp -r "$ROOT/mobs_pathfinding" "$RUNDIR/world/worldmods/mobs_pathfinding"
