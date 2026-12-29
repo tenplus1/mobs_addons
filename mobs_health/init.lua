@@ -71,6 +71,7 @@ end
 
 local function is_mobs_redo(def)
 	return def and def.hp_min and def.initial_properties and def.initial_properties.hp_max
+		and def.yaw_to_pos
 end
 
 local function stock_hp_max(name)

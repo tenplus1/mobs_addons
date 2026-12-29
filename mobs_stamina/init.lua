@@ -168,6 +168,11 @@ local function restore_base_speed(self)
 	end
 end
 
+local function is_mobs_redo_mob(def)
+	return def and def.run_velocity and def.walk_velocity
+		and def.set_velocity and def.yaw_to_pos
+end
+
 local function wrap_monster(def)
 
 	local original_on_step = def.on_step
@@ -227,7 +232,7 @@ core.register_on_mods_loaded(function()
 
 	for name, def in pairs(core.registered_entities) do
 
-		if def.run_velocity and def.walk_velocity and def.set_velocity then
+		if is_mobs_redo_mob(def) then
 			wrap_monster(def)
 			count = count + 1
 		end
