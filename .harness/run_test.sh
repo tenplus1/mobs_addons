@@ -1,9 +1,10 @@
 #!/bin/bash
 # Reusable live Luanti test harness.
-# Usage: .harness/run_test.sh <scenario-file> [run-name] [--reload] [--pathfinding] [--no-stamina]
+# Usage: .harness/run_test.sh <scenario-file> [run-name] [--reload] [--pathfinding] [--sight] [--no-stamina]
 #   --reload        after the scenario, stop the server, start it again on the same
 #                   world, and log the reloaded mobs for a few seconds.
 #   --pathfinding   also enable the mobs_pathfinding companion mod
+#   --sight         also enable the mobs_sight companion mod
 #   --no-stamina    do not enable the mobs_stamina companion mod
 # Everything for a run goes in runs/<run-name>/ (world, logs, mob_log.csv).
 set -u
@@ -18,11 +19,13 @@ shift 2 || true
 
 RELOAD=
 USE_PATHFINDING=
+USE_SIGHT=
 USE_STAMINA=1
 for arg in "$@"; do
   case "$arg" in
     --reload) RELOAD=--reload ;;
     --pathfinding) USE_PATHFINDING=1 ;;
+    --sight) USE_SIGHT=1 ;;
     --no-stamina) USE_STAMINA= ;;
   esac
 done
@@ -78,6 +81,9 @@ if [ -n "$USE_STAMINA" ]; then
 fi
 if [ -n "$USE_PATHFINDING" ]; then
   cp -r "$ROOT/mobs_pathfinding" "$RUNDIR/world/worldmods/mobs_pathfinding"
+fi
+if [ -n "$USE_SIGHT" ]; then
+  cp -r "$ROOT/mobs_sight" "$RUNDIR/world/worldmods/mobs_sight"
 fi
 cp -r "$ROOT/.harness/stamina_test" "$RUNDIR/world/worldmods/stamina_test"
 [ -f "$ROOT/.harness/extra_settings.conf" ] && cp "$ROOT/.harness/extra_settings.conf" "$RUNDIR/extra.conf"

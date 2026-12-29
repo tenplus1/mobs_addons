@@ -14,20 +14,22 @@ It needs `curl`, `unzip`, and `python3`. Running the tests also needs a Luanti 5
 
 Commands below are run from the repository root.
 
-    .harness/run_test.sh <scenario-file> [run-name] [--reload] [--pathfinding] [--no-stamina]
+    .harness/run_test.sh <scenario-file> [run-name] [--reload] [--pathfinding] [--sight] [--no-stamina]
 
 Example:
 
     .harness/run_test.sh .harness/scenarios/chase.txt chase1 --reload
     python3 .harness/analyze.py runs/chase1/mob_log.csv
 
-`--reload` stops the server after the scenario, starts it again on the same world, reconnects the client, and writes `mob_log_reload.csv`. `--pathfinding` copies `mobs_pathfinding` into the test world. `--no-stamina` leaves `mobs_stamina` out.
+`--reload` stops the server after the scenario, starts it again on the same world, reconnects the client, and writes `mob_log_reload.csv`. `--pathfinding` copies `mobs_pathfinding` into the test world. `--sight` copies `mobs_sight` into the test world. `--no-stamina` leaves `mobs_stamina` out.
 
-Pathfinding scenarios live in `.harness/scenarios/` (`stairs_full`, `stairs_node`, `far_stairs`, `wall`, `opening`, `decor`, `narrow_gap`, `flat`, `pillar`, `chase_both`, `door_closed`, `door_disabled`, `door_locked`, `door_too_small`, `opening_offcenter`, `door_rotated_closed`, `door_rotated_open`, `door_and_stairs`, `follow_wall`, `follow_stairs`, `follow_door_closed`, `follow_door_open`, `attack_mob_wall`). Run the whole suite and print pass/fail with:
+Pathfinding scenarios live in `.harness/scenarios/` (`stairs_full`, `stairs_node`, `far_stairs`, `wall`, `opening`, `decor`, `narrow_gap`, `flat`, `pillar`, `chase_both`, `door_closed`, `door_disabled`, `door_locked`, `door_too_small`, `opening_offcenter`, `door_rotated_closed`, `door_rotated_open`, `door_and_stairs`, `follow_wall`, `follow_stairs`, `follow_door_closed`, `follow_door_open`, `attack_mob_wall`). Sight scenarios are `sight_glass`, `sight_stone`, `sight_glass_reach`, `sight_pane_reach`, `sight_open`, `sight_around`, `sight_flee`, `sight_sealed`, `sight_shoot`, `sight_sill`, `sight_foreign`, and `sight_explode`. Run the whole suite and print pass/fail with:
 
     .harness/run_suite.sh baseline
     .harness/run_suite.sh pathfinding
     python3 .harness/analyze_path.py runs/pathfinding_stairs_full stairs_full
+    .harness/run_sight.sh
+    python3 .harness/analyze_sight.py runs/sight_sight_glass sight_glass
 
 Results go to `runs/<run-name>/`: `mob_log.csv`, `server.log`, `client.log`, and the world.
 
@@ -50,10 +52,12 @@ One item per line:
     wield <item>                   player holds this item
     follow player                  spawned animals follow the player
     attack_entity <entity>         spawned monsters attack this entity
+    detect                         do not force monsters to attack; they must notice the player
+    keep_damage                    leave monster damage on, do not make the player immortal, and log player health
 
 ## Log columns
 
-time, id, entity, type, x, y, z, moved_speed (distance moved since previous log / time), velocity (horizontal speed), mob_state, stamina_state, stamina, run_velocity, base_run, attack (target), px, py, pz, pathing, door_node, door_open, event
+time, id, entity, type, x, y, z, moved_speed (distance moved since previous log / time), velocity (horizontal speed), mob_state, stamina_state, stamina, run_velocity, base_run, attack (target), px, py, pz, pathing, door_node, door_open, php (player health), event
 
 ## Notes
 

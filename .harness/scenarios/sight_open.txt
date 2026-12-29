@@ -1,0 +1,10 @@
+player_name tester
+map flat
+player_pos 0 0.5 0
+spawn mobs_monster:tree_monster 0 1.6 3
+detect
+keep_damage
+wait_player 90
+mark sight_open start
+hold 12
+mark sight_open end

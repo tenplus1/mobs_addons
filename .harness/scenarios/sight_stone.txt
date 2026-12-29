@@ -1,0 +1,9 @@
+player_name tester
+map sight_stone
+player_pos 8 0.5 0
+spawn mobs_monster:tree_monster 0 1.6 0
+detect
+wait_player 90
+mark sight_stone start
+hold 10
+mark sight_stone end
