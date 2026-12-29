@@ -8,3 +8,4 @@ wait_player 90
 mark attack_mob_wall start
 hold 24
 mark attack_mob_wall end
+stop_on_goal prey

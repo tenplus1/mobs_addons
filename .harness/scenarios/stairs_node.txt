@@ -6,3 +6,4 @@ wait_player 90
 mark climb start
 hold 28
 mark climb end
+stop_on_goal platform

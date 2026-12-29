@@ -6,3 +6,4 @@ wait_player 90
 mark door_rotated_closed start
 hold 24
 mark door_rotated_closed end
+stop_on_goal door_rotated_closed

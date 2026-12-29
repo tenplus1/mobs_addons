@@ -6,3 +6,4 @@ wait_player 90
 mark gap start
 hold 24
 mark gap end
+stop_on_goal player

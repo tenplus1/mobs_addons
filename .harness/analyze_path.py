@@ -451,7 +451,9 @@ def analyze_attack_mob(rows, result):
         other = nearest_row(prey_window, float(r["time"]))
         if not other:
             return False
-        dy = abs(float(r["y"]) - float(other["y"]) + 1.0)
+        # Tree monster object y is about 1 block above its feet; the stand
+        # animal y is at its feet, same as the player check in reached_player.
+        dy = abs(float(other["y"]) - (float(r["y"]) - 1.0))
         return dist_xz_pair(r, other) <= 2.8 and dy <= 1.8
 
     crossed = any(float(r["x"]) >= 4.6 for r in window)
@@ -508,7 +510,9 @@ def main():
     if len(sys.argv) < 3:
         print(__doc__)
         sys.exit(2)
-    print_result(analyze(sys.argv[1], sys.argv[2]))
+    result = analyze(sys.argv[1], sys.argv[2])
+    print_result(result)
+    sys.exit(0 if result["pass"] else 1)
 
 
 if __name__ == "__main__":

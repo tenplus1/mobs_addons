@@ -6,3 +6,4 @@ wait_player 90
 mark decor start
 hold 14
 mark decor end
+stop_on_goal player

@@ -255,7 +255,9 @@ if [ "$RELOAD" = "--reload" ]; then
   cp "$RUNDIR/world/harness/mob_log.csv" "$RUNDIR/mob_log_reload.csv" 2>/dev/null
 fi
 
-echo "== lua errors / warnings =="
-grep -iE "error|warning.*mod|stack traceback" "$RUNDIR"/server*.log "$RUNDIR"/server*.log.stdout 2>/dev/null | head -20
-echo "== run dir: $RUNDIR =="
-ls "$RUNDIR"
+if [ -z "${HARNESS_QUIET:-}" ]; then
+  echo "== lua errors / warnings =="
+  grep -iE "error|warning.*mod|stack traceback" "$RUNDIR"/server*.log "$RUNDIR"/server*.log.stdout 2>/dev/null | head -20
+  echo "== run dir: $RUNDIR =="
+  ls "$RUNDIR"
+fi

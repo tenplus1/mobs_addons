@@ -6,3 +6,4 @@ wait_player 90
 mark wall start
 hold 22
 mark wall end
+stop_on_goal player
