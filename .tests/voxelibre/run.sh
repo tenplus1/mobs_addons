@@ -5,7 +5,7 @@ set -u
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$SCRIPT_DIR/../.." && pwd)
-RUNDIR=${1:-$ROOT/runs/voxellibre}
+RUNDIR=${1:-$ROOT/runs/voxelibre}
 PORT=30170
 DISPLAY_NUM=:93
 PLAYER=tester
@@ -91,9 +91,17 @@ run_case() {
   rm -rf "$case_dir"
   mkdir -p "$case_dir/world/worldmods" "$case_dir/world/vl_test"
   cp -r "$ROOT/mobs_compat" "$case_dir/world/worldmods/mobs_compat"
-  if [ "$addons" = "addons" ] || [ "$addons" = "coexist" ]; then
+  if [ "$addons" = "path" ] || [ "$addons" = "addons" ] || [ "$addons" = "coexist" ]; then
     cp -r "$ROOT/mobs_pathfinding" "$case_dir/world/worldmods/mobs_pathfinding"
+  fi
+  if [ "$addons" = "addons" ] || [ "$addons" = "coexist" ]; then
     cp -r "$ROOT/mobs_stamina" "$case_dir/world/worldmods/mobs_stamina"
+    cp -r "$ROOT/mobs_health" "$case_dir/world/worldmods/mobs_health"
+  fi
+  if [ "$addons" = "stamina" ]; then
+    cp -r "$ROOT/mobs_stamina" "$case_dir/world/worldmods/mobs_stamina"
+  fi
+  if [ "$addons" = "health" ]; then
     cp -r "$ROOT/mobs_health" "$case_dir/world/worldmods/mobs_health"
   fi
   if [ "$addons" = "coexist" ]; then
@@ -105,7 +113,7 @@ run_case() {
     cp -r "$ROOT/upstream/mobs" "$case_dir/world/worldmods/mobs"
     cp -r "$ROOT/upstream/mobs_monster" "$case_dir/world/worldmods/mobs_monster"
   fi
-  cp -r "$ROOT/.tests/voxellibre/vl_test" "$case_dir/world/worldmods/vl_test"
+  cp -r "$ROOT/.tests/voxelibre/vl_test" "$case_dir/world/worldmods/vl_test"
   printf '%s\n' "$scenario" > "$case_dir/world/vl_test/scenario.txt"
 
   cat > "$case_dir/world/world.mt" <<EOF
@@ -181,15 +189,59 @@ EOF
 
 run_case stock_wall stock ""
 run_case stock_stairs stock ""
-run_case wall addons ""
-run_case stairs addons ""
-run_case far_stairs addons ""
-run_case door_wood addons ""
-run_case door_iron addons ""
-run_case door_disabled addons "mobs_pathfinding_open_doors = false"
-run_case stamina addons ""
-run_case health addons ""
-run_case all addons ""
+run_case stock_far_stairs stock ""
+run_case wall path ""
+run_case stairs path ""
+run_case far_stairs path ""
+run_case door_wood path ""
+run_case door_dir0 path ""
+run_case door_dir1 path ""
+run_case door_dir2 path ""
+run_case door_dir3 path ""
+run_case door_iron path ""
+run_case door_disabled path "mobs_pathfinding_open_doors = false"
+run_case follow path ""
+run_case stamina stamina ""
+run_case health health ""
+# Reload the health world and check the custom mob again.
+if [ -d "$RUNDIR/health/world" ]; then
+  case_dir=$RUNDIR/health_reload
+  rm -rf "$case_dir"
+  mkdir -p "$case_dir"
+  cp -a "$RUNDIR/health/world" "$case_dir/world"
+  cp "$RUNDIR/health/server.conf" "$case_dir/server.conf"
+  printf 'health_reload\n' > "$case_dir/world/vl_test/scenario.txt"
+  rm -f "$case_dir/world/vl_test/done.txt" "$case_dir/world/vl_test/results.txt"
+  "$SERVER_BIN" $SERVER_MODE --world "$case_dir/world" --gameid mineclone2 --config "$case_dir/server.conf" \
+    --port $PORT --logfile "$case_dir/server.log" > "$case_dir/server.stdout" 2>&1 &
+  SERVER_PID=$!
+  for i in $(seq 1 40); do
+    grep -q "listening on" "$case_dir/server.log" 2>/dev/null && break
+    sleep 0.5
+  done
+  DISPLAY=$DISPLAY_NUM LIBGL_ALWAYS_SOFTWARE=1 "$CLIENT_BIN" --go --address 127.0.0.1 --port $PORT \
+    --name $PLAYER --password "" --logfile "$case_dir/client.log" > "$case_dir/client.stdout" 2>&1 &
+  CLIENT_PID=$!
+  ok=0
+  for i in $(seq 1 40); do
+    [ -f "$case_dir/world/vl_test/done.txt" ] && ok=1 && break
+    kill -0 $SERVER_PID 2>/dev/null || break
+    sleep 1
+  done
+  kill $CLIENT_PID 2>/dev/null
+  CLIENT_PID=
+  kill -INT $SERVER_PID 2>/dev/null
+  wait $SERVER_PID 2>/dev/null
+  SERVER_PID=
+  echo "== health_reload =="
+  cat "$case_dir/world/vl_test/results.txt" 2>/dev/null || echo "(no results)"
+  if [ "$ok" != 1 ] || grep -q "^FAIL " "$case_dir/world/vl_test/results.txt" 2>/dev/null; then
+    echo "CASE FAILED health_reload"
+    FAILED=1
+  fi
+fi
+run_case together addons ""
+run_case smoke addons ""
 run_case coexist coexist ""
 
 if [ "$FAILED" != 0 ]; then

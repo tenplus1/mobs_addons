@@ -4,7 +4,7 @@ Companion mods for [Mobs Redo](https://content.luanti.org/packages/TenPlus1/mobs
 
 The repository is a Luanti modpack (`modpack.conf` at the root), so it can be cloned or unzipped straight into Luanti's `mods/` folder. Each companion mod inside it can still be enabled or disabled individually for each world.
 
-The add-ons depend on [`mobs_compat`](mobs_compat/), which recognises Mobs Redo mobs and VoxeLibre mobs and leaves other mob systems alone. They do not require Mobs Redo in a plain VoxeLibre world. ContentDB and Luanti read `mobs` and `mcl_mobs` as optional dependencies.
+The add-ons depend on [`mobs_compat`](mobs_compat/), which must be enabled with them. It recognises Mobs Redo mobs and VoxeLibre mobs and leaves other mob systems alone. They do not require Mobs Redo in a plain VoxeLibre world. ContentDB and Luanti read `mobs` and `mcl_mobs` as optional dependencies.
 
 ## Mods
 
@@ -35,7 +35,7 @@ To install just one add-on, copy `mobs_compat` and that add-on's folder (for exa
 
 [`.tests/foreign_mob/`](https://github.com/thelabcat/mobs_addons/tree/master/.tests/foreign_mob/) checks that look-alike foreign mobs are left alone.
 
-[`.tests/voxellibre/`](https://github.com/thelabcat/mobs_addons/tree/master/.tests/voxellibre/) runs live VoxeLibre checks for pathfinding, doors, stamina, health, and Mobs Redo coexistence. It uses `upstream/mineclone2` when that folder is already present, otherwise it downloads VoxeLibre 0.92.4.
+[`.tests/voxelibre/`](https://github.com/thelabcat/mobs_addons/tree/master/.tests/voxelibre/) runs live VoxeLibre checks for pathfinding, doors, stamina, health, and Mobs Redo coexistence. It uses `upstream/mineclone2` when that folder is already present, otherwise it downloads VoxeLibre 0.92.4.
 
 ## License
 

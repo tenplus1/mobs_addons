@@ -114,9 +114,17 @@ local function build_far_stairs()
 	end
 end
 
+local function door_dir()
+	if scenario == "door_dir0" then return 0 end
+	if scenario == "door_dir2" then return 2 end
+	if scenario == "door_dir3" then return 3 end
+	return 1
+end
+
 local function place_door(name)
-	core.set_node({x = 4, y = 1, z = 0}, {name = name .. "_b_1", param2 = 1})
-	core.set_node({x = 4, y = 2, z = 0}, {name = name .. "_t_1", param2 = 1})
+	local dirn = door_dir()
+	core.set_node({x = 4, y = 1, z = 0}, {name = name .. "_b_1", param2 = dirn})
+	core.set_node({x = 4, y = 2, z = 0}, {name = name .. "_t_1", param2 = dirn})
 end
 
 local function build_door_room()
@@ -148,13 +156,14 @@ local function build_map()
 	built = true
 	core.load_area({x = -16, y = -2, z = -12}, {x = 24, y = 12, z = 12})
 	fill_floor()
-	if scenario == "wall" or scenario == "stock_wall" or scenario == "all" or scenario == "coexist" then
+	if scenario == "wall" or scenario == "stock_wall" or scenario == "together" or scenario == "coexist" or scenario == "follow" then
 		build_wall()
 	elseif scenario == "stairs" or scenario == "stock_stairs" then
 		build_stairs()
-	elseif scenario == "far_stairs" then
+	elseif scenario == "far_stairs" or scenario == "stock_far_stairs" then
 		build_far_stairs()
-	elseif scenario == "door_wood" or scenario == "door_iron" or scenario == "door_disabled" then
+	elseif scenario == "door_wood" or scenario == "door_iron" or scenario == "door_disabled"
+	or scenario == "door_dir0" or scenario == "door_dir1" or scenario == "door_dir2" or scenario == "door_dir3" then
 		build_door_room()
 		if scenario == "door_iron" then
 			place_door("mcl_doors:iron_door")
@@ -168,10 +177,11 @@ local function player_hold_pos()
 	if scenario == "stairs" or scenario == "stock_stairs" then
 		return {x = 10, y = 5.1, z = 0}
 	end
-	if scenario == "far_stairs" then
+	if scenario == "far_stairs" or scenario == "stock_far_stairs" then
 		return {x = 0, y = 5.1, z = 0}
 	end
-	if scenario == "door_wood" or scenario == "door_iron" or scenario == "door_disabled" then
+	if scenario == "door_wood" or scenario == "door_iron" or scenario == "door_disabled"
+	or scenario == "door_dir0" or scenario == "door_dir1" or scenario == "door_dir2" or scenario == "door_dir3" then
 		return {x = 8, y = 1.1, z = 0}
 	end
 	if scenario == "stamina" then
@@ -242,8 +252,29 @@ core.register_globalstep(function(dtime)
 	local hold = player_hold_pos()
 	player:set_pos(hold)
 
-	if scenario == "health" then
+	if scenario == "health" or scenario == "health_reload" then
 		if join_time < 1.5 then return end
+		if scenario == "health_reload" then
+			local found
+			for _, other in ipairs(core.get_objects_inside_radius({x = 0, y = 1, z = 0}, 20)) do
+				local e = other:get_luaentity()
+				if e and e.name == ZOMBIE and e.mobs_health_custom then
+					found = e
+				end
+			end
+			if not found then
+				finish(false, "custom mob missing after reload")
+				return
+			end
+			local before = found.health
+			found.health = found.health - 5
+			if found.health < before - 5 or found.health <= 20 then
+				finish(false, "reload health clamped to " .. tostring(found.health))
+				return
+			end
+			finish(true, "reload health=" .. tostring(found.health) .. " max=" .. tostring(found.initial_properties and found.initial_properties.hp_max))
+			return
+		end
 		local ok, msg = cmd("mobs_health", ZOMBIE .. " 40")
 		if not ok then
 			finish(false, "override failed: " .. tostring(msg))
@@ -257,6 +288,21 @@ core.register_globalstep(function(dtime)
 				.. " health=" .. tostring(ent and ent.health))
 			return
 		end
+		ent.health = ent.health - 5
+		if ent.health ~= 35 then
+			finish(false, "damage clamped health to " .. tostring(ent.health))
+			return
+		end
+		if not ent.initial_properties or ent.initial_properties.hp_max ~= 40 then
+			finish(false, "instance max was not kept")
+			return
+		end
+		local stock = core.registered_entities[ZOMBIE].initial_properties.hp_max
+		if stock ~= 20 then
+			finish(false, "species def mutated to " .. tostring(stock))
+			return
+		end
+		ent.mobs_health_custom = true
 		ok, msg = cmd("mobs_health_spawn", ZOMBIE .. " 55")
 		if not ok then
 			finish(false, "spawn command failed: " .. tostring(msg))
@@ -267,13 +313,69 @@ core.register_globalstep(function(dtime)
 			local e = other:get_luaentity()
 			if e and e.name == ZOMBIE and e.health == 55 then
 				found = true
+				e.mobs_health_custom = true
 			end
 		end
 		if not found then
 			finish(false, "custom spawn health not found")
 			return
 		end
+		ok, msg = cmd("mobs_health", ZOMBIE .. " reset")
+		if not ok then
+			finish(false, "reset failed: " .. tostring(msg))
+			return
+		end
+		local fresh = core.add_entity({x = 2, y = 1.1, z = 2}, ZOMBIE)
+		local fe = fresh and fresh:get_luaentity()
+		if not fe or fe.health ~= 20 then
+			finish(false, "reset spawn health=" .. tostring(fe and fe.health))
+			return
+		end
 		finish(true, "health commands applied")
+		return
+	end
+
+	if scenario == "follow" then
+		if not spawned and join_time > 1.2 then
+			spawned = true
+			build_map()
+			player:set_wielded_item("mcl_farming:wheat_item")
+			mob_obj = core.add_entity({x = 0, y = 1.1, z = 0}, "mobs_mc:cow")
+		end
+		if not mob_obj then return end
+		local cow = mob_obj:get_luaentity()
+		local cpos = mob_obj:get_pos()
+		if not cow or not cpos then
+			finish(false, "cow disappeared")
+			return
+		end
+		if cow.following and horiz(cpos, hold) < 3.2 and cpos.x > 4.5 then
+			finish(true, string.format("followed x=%.2f", cpos.x))
+			return
+		end
+		if join_time > 24 then
+			finish(false, string.format("follow ended x=%.2f following=%s", cpos.x, tostring(cow.following ~= nil)))
+		end
+		return
+	end
+
+	if scenario == "smoke" then
+		if not spawned and join_time > 1.2 then
+			spawned = true
+			build_map()
+			local names = {
+				"mobs_mc:skeleton", "mobs_mc:stalker", "mobs_mc:spider", "mobs_mc:rover",
+				"mobs_mc:wolf", "mobs_mc:villager", "mobs_mc:iron_golem", "mobs_mc:cow"
+			}
+			for i = 1, #names do
+				local obj = core.add_entity({x = 0, y = 1.1, z = (i - 4) * 1.2}, names[i])
+				force_attack(obj, player)
+			end
+			player:set_wielded_item("mcl_farming:wheat_item")
+		end
+		if join_time > 8 then
+			finish(true, "smoke mobs stepped")
+		end
 		return
 	end
 
@@ -283,7 +385,7 @@ core.register_globalstep(function(dtime)
 		mob_obj = core.add_entity(spawn_pos(), ZOMBIE)
 		force_attack(mob_obj, player)
 		if scenario == "coexist" and core.registered_entities[REDO] then
-			redo_obj = core.add_entity({x = 0, y = 1.1, z = 3}, REDO)
+			redo_obj = core.add_entity({x = 0, y = 1.1, z = 6}, REDO)
 			local redo = redo_obj and redo_obj:get_luaentity()
 			if redo then redo.damage = 0 end
 			force_attack(redo_obj, player)
@@ -320,8 +422,10 @@ core.register_globalstep(function(dtime)
 
 	if scenario == "stamina" then
 		if join_time > 14 then
-			if saw_sprint and saw_winded then
-				finish(true, string.format("sprint and winded max=%.2f", max_speed))
+			if saw_sprint and saw_winded and max_speed > 2.2 and min_chase_speed < max_speed - 0.4 then
+				finish(true, string.format("sprint max=%.2f winded=%.2f", max_speed, min_chase_speed))
+			elseif saw_sprint and saw_winded then
+				finish(false, string.format("speed did not drop max=%.2f winded=%.2f", max_speed, min_chase_speed))
 			else
 				finish(false, "sprint=" .. tostring(saw_sprint) .. " winded=" .. tostring(saw_winded)
 					.. " state=" .. tostring(ent.stamina_state))
@@ -341,16 +445,17 @@ core.register_globalstep(function(dtime)
 		return
 	end
 
-	if scenario == "stock_wall" or scenario == "stock_stairs" then
+	if scenario == "stock_wall" or scenario == "stock_stairs" or scenario == "stock_far_stairs" then
 		if reached then
 			finish(true, string.format("reached t=%.1f", join_time))
-		elseif join_time > 18 then
+		elseif join_time > 24 then
 			finish(false, string.format("ended x=%.2f y=%.2f", pos.x, pos.y))
 		end
 		return
 	end
 
-	if reached or (scenario == "wall" or scenario == "all" or scenario == "coexist" or scenario == "door_wood") and crossed and reached then
+	if reached or (scenario == "wall" or scenario == "together" or scenario == "coexist" or scenario == "door_wood"
+	or scenario == "door_dir0" or scenario == "door_dir1" or scenario == "door_dir2" or scenario == "door_dir3") and crossed and reached then
 		if scenario == "coexist" then
 			local redo = redo_obj and redo_obj:get_luaentity()
 			if not redo or not redo.stamina_state then
@@ -362,8 +467,9 @@ core.register_globalstep(function(dtime)
 		return
 	end
 
-	local limit = 22
-	if scenario == "far_stairs" or scenario == "stairs" or scenario == "coexist" then limit = 32 end
+	local limit = 24
+	if scenario == "coexist" then limit = 32 end
+	if scenario == "follow" or scenario == "smoke" then limit = 16 end
 	if join_time > limit then
 			finish(false, string.format("ended x=%.2f y=%.2f z=%.2f path=%s state=%s",
 				pos.x, pos.y, pos.z, tostring(ent.pathfinding_state), tostring(ent.state)))

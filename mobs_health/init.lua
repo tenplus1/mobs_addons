@@ -152,9 +152,13 @@ local function on_mob_activate(self, dtime, stock)
 		return
 	end
 
-	-- Reload: Mobs Redo restores hp_max from static data onto the object.
-	-- Copy it back onto the luaentity so the following save keeps it.
+	-- Reload: restore a custom maximum onto the object and, for mcl_mobs,
+	-- onto this mob's own health limits so damage cannot clamp it to stock.
 	remember_max(self, stock)
+
+	if self.mobs_health_keep and self.prop and self.prop.hp_max then
+		mobs_compat.apply_health(self, self.prop.hp_max, false)
+	end
 
 	if self.prop and self.health and self.health > self.prop.hp_max then
 		self.health = self.prop.hp_max

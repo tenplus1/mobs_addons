@@ -235,6 +235,8 @@ local function aabb_blocked(cache, minx, miny, minz, maxx, maxy, maxz)
 end
 
 local function mob_metrics(self)
+	local cb = (self.prop and self.prop.collisionbox) or self.base_colbox
+	if cb then return cb end
 	return mobs_compat.collisionbox(self)
 end
 
@@ -716,8 +718,9 @@ local function toggle_door_at(cache, x, y, z)
 		base = core.get_node(pos)
 		def = node_def(base)
 		if def and def.on_rightclick then
-			def.on_rightclick(pos, base, nil)
-			toggled = true
+			-- A nil clicker must not crash doors that expect a player.
+			local ok = pcall(def.on_rightclick, pos, base, nil)
+			toggled = ok and true or false
 		end
 	end
 	refresh_door_cache(cache, bx, by, bz)
@@ -850,20 +853,34 @@ local function steer_along_path(self, pos)
 	local wp = path[self.pf_index]
 	open_doors_ahead(self, pos, wp, path[self.pf_index + 1])
 	-- Face the current step immediately so the mob API cannot keep walking at the player.
-	mobs_compat.face_pos(self, {x = wp.x, y = pos.y, z = wp.z})
-
-	if self.pf_mode == "follow" then
-		mobs_compat.set_speed(self, follow_speed(self))
-		mobs_compat.animate(self, "walk")
+	if mobs_compat.is_mcl_entity(self) then
+		mobs_compat.face_pos(self, {x = wp.x, y = pos.y, z = wp.z})
+		if self.pf_mode == "follow" then
+			mobs_compat.set_speed(self, mobs_compat.mcl_follow_speed(self))
+			mobs_compat.animate(self, "walk")
+		else
+			mobs_compat.set_speed(self, mobs_compat.mcl_chase_speed(self))
+			mobs_compat.animate(self, "run")
+		end
 	else
-		mobs_compat.set_speed(self, chase_speed(self))
-		mobs_compat.animate(self, "run")
+		self:yaw_to_pos({x = wp.x, y = pos.y, z = wp.z}, 0, 0)
+		if self.pf_mode == "follow" then
+			self:set_velocity(follow_speed(self))
+			self:set_animation("walk")
+		else
+			self:set_velocity(chase_speed(self))
+			self:set_animation("run")
+		end
 	end
 
 	local feet = feet_y(self, pos)
-	if wp.stand_y > feet + 0.45 and mobs_compat.grounded(self)
+	local grounded = self.touching_ground
+	if mobs_compat.is_mcl_entity(self) then
+		grounded = mobs_compat.grounded(self)
+	end
+	if wp.stand_y > feet + 0.45 and grounded
 	and horiz_dist(pos, wp) < 1.4 then
-		mobs_compat.jump(self)
+		self:do_jump()
 	end
 
 	self.pathfinding_state = "path"
@@ -985,7 +1002,12 @@ end
 
 local function pathfind_step(self, dtime)
 	if not enabled then return end
-	if mobs_compat.flying(self) or mobs_compat.busy(self) then return end
+	if self.fly or self.swims then return end
+	if mobs_compat.is_mcl_entity(self) then
+		if mobs_compat.mcl_busy(self) or mobs_compat.mcl_immobile(self) then
+			return
+		end
+	end
 	if self.order == "stand" or self.state == "die" then
 		if self.pf_path or (self.pathfinding_state and self.pathfinding_state ~= "") then
 			clear_path_state(self)
@@ -1015,11 +1037,14 @@ local function pathfind_step(self, dtime)
 		return
 	end
 
-	if mobs_compat.holding_attack(self, pos, target) then
-		if self.pf_path or (self.pathfinding_state and self.pathfinding_state ~= "") then
-			clear_path_state(self)
+	if mobs_compat.is_mcl_entity(self) then
+		if mobs_compat.holding_attack(self, pos, target)
+		or mobs_compat.mcl_ranged_busy(self, target) then
+			if self.pf_path or (self.pathfinding_state and self.pathfinding_state ~= "") then
+				clear_path_state(self)
+			end
+			return
 		end
-		return
 	end
 
 	self.pf_mode = mode
@@ -1028,10 +1053,18 @@ local function pathfind_step(self, dtime)
 	-- leftover walk speed cannot push the mob into the target.
 	if mode == "follow" then
 		local reach = self.reach or 3
+		if mobs_compat.is_mcl_entity(self) then
+			reach = mobs_compat.mcl_follow_stop(self)
+		end
 		if dist3(pos, target) < reach then
 			clear_path_state(self)
-			mobs_compat.stop(self)
-			mobs_compat.animate(self, "stand")
+			if mobs_compat.is_mcl_entity(self) then
+				mobs_compat.stop(self)
+				mobs_compat.animate(self, "stand")
+			else
+				self:set_velocity(0)
+				self:set_animation("stand")
+			end
 			return
 		end
 	end
@@ -1051,7 +1084,11 @@ local function pathfind_step(self, dtime)
 	if self.pf_path then
 		local dest = self.pf_target
 		local target_moved = dest and (horiz_dist(dest, target) > 2.2 or abs(dest.y - target.y) > 1.2)
-		if mobs_compat.grounded(self) and (target_moved or (self.pf_stuck or 0) >= stuck_time) then
+		local grounded = self.touching_ground
+		if mobs_compat.is_mcl_entity(self) then
+			grounded = mobs_compat.grounded(self)
+		end
+		if grounded and (target_moved or (self.pf_stuck or 0) >= stuck_time) then
 			self.pf_next_search = 0
 			maybe_search(self, pos, target)
 		end
@@ -1060,7 +1097,7 @@ local function pathfind_step(self, dtime)
 		end
 	end
 
-	if wants_path(self, pos, target) and (self.touching_ground ~= false or mobs_compat.is_mcl_entity(self)) then
+	if wants_path(self, pos, target) and self.touching_ground ~= false then
 		maybe_search(self, pos, target)
 		if self.pf_path and steer_along_path(self, pos) then
 			return
@@ -1069,8 +1106,13 @@ local function pathfind_step(self, dtime)
 		if self.pathfinding_state == "nopath" then
 			local close = horiz_dist(pos, target) < 3.5
 			if close and target.y > feet_y(self, pos) + 1.5 then
-				mobs_compat.stop(self)
-				mobs_compat.animate(self, "stand")
+				if mobs_compat.is_mcl_entity(self) then
+					mobs_compat.stop(self)
+					mobs_compat.animate(self, "stand")
+				else
+					self:set_velocity(0)
+					self:set_animation("stand")
+				end
 			end
 		end
 	end
@@ -1080,8 +1122,8 @@ local function wrap_mob(def)
 	local original_on_step = def.on_step
 
 	def.on_step = function(self, dtime, moveresult)
-		if moveresult then
-			self._mobs_addons_grounded = moveresult.touching_ground and true or false
+		if moveresult and mobs_compat.is_mcl_entity(self) then
+			mobs_compat.set_grounded(self, moveresult.touching_ground)
 		end
 		local result = original_on_step(self, dtime, moveresult)
 		pathfind_step(self, dtime)
