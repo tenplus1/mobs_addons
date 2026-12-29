@@ -1,6 +1,6 @@
 # Mobs Stamina
 
-Companion mod for Mobs Redo (mod name `mobs`). Stock Mobs Redo is not modified.
+Companion mod for Mobs Redo (mod name `mobs`) and VoxeLibre (`mcl_mobs`). Stock mob APIs are not modified. Depends on `mobs_compat`.
 
 Monsters (mob type `monster`) get a stamina pool of 100. While a monster is chasing a player it can sprint to close the gap. Sprinting drains stamina. When stamina reaches 0 the monster is winded and chases more slowly until it has recovered, then it can sprint again. Stamina regenerates whenever the monster is not sprinting. Animals and NPCs are not changed.
 
@@ -27,4 +27,4 @@ Monsters (mob type `monster`) get a stamina pool of 100. While a monster is chas
 
 ## Install
 
-Copy the `mobs_stamina` folder into your world's `worldmods` folder (or your mods folder) and enable it. It depends only on `mobs`.
+Copy `mobs_compat` and the `mobs_stamina` folder into your world's `worldmods` folder (or your mods folder) and enable them. Mobs Redo and VoxeLibre `mcl_mobs` are optional.

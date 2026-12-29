@@ -1,6 +1,6 @@
 # Mobs Health
 
-Companion mod for Mobs Redo (mod name `mobs`). Stock Mobs Redo is not modified. It works alongside [`mobs_stamina`](../mobs_stamina/).
+Companion mod for Mobs Redo (mod name `mobs`) and VoxeLibre (`mcl_mobs`). Stock mob APIs are not modified. Depends on `mobs_compat`. It works alongside [`mobs_stamina`](../mobs_stamina/).
 
 An admin can set the health of one monster species for the current world, and can spawn a single monster with a chosen amount of health. Overrides are stored in this world's mod storage and survive a restart.
 
@@ -23,8 +23,8 @@ An admin can set the health of one monster species for the current world, and ca
 /mobs_health_spawn mobs_monster:tree_monster 200
 ```
 
-`/mobs_health` with no arguments prints usage and the current overrides. Health must be a whole number of at least 1. The species name must be a registered Mobs Redo entity, for example `mobs_monster:tree_monster`.
+`/mobs_health` with no arguments prints usage and the current overrides. Health must be a whole number of at least 1. The species name must be a registered Mobs Redo or VoxeLibre mob, for example `mobs_monster:tree_monster` or `mobs_mc:zombie`.
 
 ## Install
 
-Copy the `mobs_health` folder into your world's `worldmods` folder (or your mods folder) and enable it. It depends only on `mobs`.
+Copy `mobs_compat` and the `mobs_health` folder into your world's `worldmods` folder (or your mods folder) and enable them. Mobs Redo and VoxeLibre `mcl_mobs` are optional. Both commands still require the `server` privilege.

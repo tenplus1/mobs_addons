@@ -73,6 +73,9 @@ export HOME=$RUNDIR/home
 # Fresh copies of the stock game and mods, plus companion mods and the test mod.
 cp -r "$ROOT/upstream/minetest_game" "$HOME/.minetest/games/minetest_game"
 for m in mobs mobs_monster; do cp -r "$ROOT/upstream/$m" "$RUNDIR/world/worldmods/$m"; done
+if [ -n "$USE_STAMINA" ] || [ -n "$USE_PATHFINDING" ]; then
+  cp -r "$ROOT/mobs_compat" "$RUNDIR/world/worldmods/mobs_compat"
+fi
 if [ -n "$USE_STAMINA" ]; then
   cp -r "$ROOT/mobs_stamina" "$RUNDIR/world/worldmods/mobs_stamina"
 fi

@@ -1,5 +1,5 @@
 -- Mobs Health: per-world species health overrides and custom-health spawns.
--- Companion mod for the Mobs Redo API (mod name "mobs"). Stock Mobs Redo is not modified.
+-- Companion mod for Mobs Redo and VoxeLibre mcl_mobs. Stock mob APIs are not modified.
 
 local storage = core.get_mod_storage()
 local overrides = {}
@@ -69,18 +69,18 @@ local function parse_health(text)
 	return value
 end
 
-local function is_mobs_redo(def)
-	return def and def.hp_min and def.initial_properties and def.initial_properties.hp_max
-		and def.yaw_to_pos
+local function is_supported_species(name)
+	return mobs_compat.is_supported_def(name, core.registered_entities[name])
+		and mobs_compat.stock_hp_max(core.registered_entities[name])
 end
 
 local function stock_hp_max(name)
 
 	local def = core.registered_entities[name]
 
-	if not is_mobs_redo(def) then return nil end
+	if not is_supported_species(name) then return nil end
 
-	return def.initial_properties.hp_max
+	return mobs_compat.stock_hp_max(def)
 end
 
 local function species_error(name)
@@ -89,8 +89,8 @@ local function species_error(name)
 		return "Missing species name."
 	end
 
-	if not is_mobs_redo(core.registered_entities[name]) then
-		return "Unknown Mobs Redo species: " .. name
+	if not is_supported_species(name) then
+		return "Unknown mob species: " .. name
 	end
 
 	return nil
@@ -124,25 +124,12 @@ local function apply_max_health(self, max_hp, fill)
 
 	if not self or not self.object or not self.object:get_pos() then return false end
 
-	self.object:set_properties({hp_max = max_hp})
-	refresh_prop(self)
+	if not mobs_compat.apply_health(self, max_hp, fill) then
+		return false
+	end
 
-	self.hp_max = max_hp
 	self.mobs_health_keep = true
-
-	if self.hp_min and self.hp_min > max_hp then
-		self.hp_min = max_hp
-	end
-
-	if fill then
-		self.health = max_hp
-	elseif self.health and self.health > max_hp then
-		self.health = max_hp
-	end
-
-	if self.update_tag then
-		self:update_tag()
-	end
+	refresh_prop(self)
 
 	return true
 end
@@ -339,14 +326,14 @@ load_overrides()
 
 core.register_chatcommand("mobs_health", {
 	params = "<species> <health|reset> | list",
-	description = "Set, list, or reset Mobs Redo species health for this world.",
+	description = "Set, list, or reset mob species health for this world.",
 	privs = {server = true},
 	func = command_mobs_health
 })
 
 core.register_chatcommand("mobs_health_spawn", {
 	params = "<species> <health>",
-	description = "Spawn one Mobs Redo mob near you with the given health.",
+	description = "Spawn one mob near you with the given health.",
 	privs = {server = true},
 	func = command_mobs_health_spawn
 })
@@ -357,7 +344,7 @@ core.register_on_mods_loaded(function()
 
 	for name, def in pairs(core.registered_entities) do
 
-		if is_mobs_redo(def) then
+		if is_supported_species(name) then
 			wrap_mob(def)
 			count = count + 1
 		end

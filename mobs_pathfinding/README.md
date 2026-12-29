@@ -1,6 +1,6 @@
 # Mobs Pathfinding
 
-Companion mod for Mobs Redo (mod name `mobs`). Stock Mobs Redo is not modified.
+Companion mod for Mobs Redo (mod name `mobs`) and VoxeLibre (`mcl_mobs`). Stock mob APIs are not modified. Depends on `mobs_compat`.
 
 Ground mobs that are attacking a target or following a player or another mob can walk around walls, through openings, and up stairs or ledges. Flying and swimming mobs are left alone, and a mob ordered to stand does not move. When `mobs_pathfinding_open_doors` is on, monsters and NPCs can also open a closed unlocked door if their collision box fits through the doorway. Animals never open or toggle a door; they walk through a doorway only when it is already physically open. The mob uses its own walking, stepping, and jumping. It does not teleport, and it does not place or break blocks.
 
@@ -47,4 +47,4 @@ If no path exists, for example a target on a tall pillar, the mob stops searchin
 
 ## Install
 
-Copy the `mobs_pathfinding` folder into your world's `worldmods` folder (or your mods folder) and enable it. It depends only on `mobs`. It can run together with `mobs_stamina`.
+Copy `mobs_compat` and the `mobs_pathfinding` folder into your world's `worldmods` folder (or your mods folder) and enable them. Mobs Redo and VoxeLibre `mcl_mobs` are optional. It can run together with `mobs_stamina`. On VoxeLibre it recognises `mcl_doors` doors: wooden doors can be opened by monsters and NPCs, while iron doors stay shut.

@@ -8,7 +8,7 @@ The harness needs the stock Minetest Game, Mobs Redo, and Mobs Redo monsters, wh
 
     .harness/setup.sh
 
-It needs `curl`, `unzip`, and `python3`. Running the tests also needs a Luanti 5.x server and client plus `Xvfb`. The scripts accept `luantiserver` or `minetestserver`, and `luanti` or `minetest`. If only the client binary is installed, the server is started with `luanti --server`.
+It needs `curl`, `unzip`, and `python3`. Running the tests also needs a Luanti 5.x server and client plus `Xvfb`. Pathfinding and stamina runs also copy `mobs_compat`. The scripts accept `luantiserver` or `minetestserver`, and `luanti` or `minetest`. If only the client binary is installed, the server is started with `luanti --server`.
 
 ## Run
 

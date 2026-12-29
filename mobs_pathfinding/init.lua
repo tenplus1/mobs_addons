@@ -1,7 +1,7 @@
--- Mobs Pathfinding: lets Mobs Redo ground mobs walk around walls and climb
--- stairs or ledges while attacking or following. Monsters and NPCs can open
--- unlocked doors; animals walk through doorways that are already physically
--- open. Stock Mobs Redo is not modified.
+-- Mobs Pathfinding: lets Mobs Redo and VoxeLibre ground mobs walk around walls
+-- and climb stairs or ledges while attacking or following. Monsters and NPCs
+-- can open unlocked doors; animals walk through doorways that are already
+-- physically open. Stock mob APIs are not modified.
 
 local settings = core.settings
 
@@ -50,7 +50,7 @@ local doors_ok = false
 local door_toggle_cooldown = 0.9
 
 local function mob_opens_doors(self)
-	return open_doors and (self.type == "monster" or self.type == "npc")
+	return open_doors and mobs_compat.opens_doors(self)
 end
 
 local function node_key(x, y, z)
@@ -80,6 +80,14 @@ local function door_base(cache, x, y, z)
 	if node.name == "doors:hidden" then
 		return x, y - 1, z, get_cached_node(cache, x, y - 1, z)
 	end
+	-- VoxeLibre doors use a bottom and top node. Plan and toggle from the bottom.
+	local below = get_cached_node(cache, x, y - 1, z)
+	local def = node_def(node)
+	local below_def = node_def(below)
+	if def and def.groups and (def.groups.door or 0) > 0
+	and below_def and below_def.groups and (below_def.groups.door or 0) > 0 then
+		return x, y - 1, z, below
+	end
 	return x, y, z, node
 end
 
@@ -98,14 +106,21 @@ local function is_upright_door(node, def)
 	return false
 end
 
+-- Iron and other redstone-only doors have no hand right-click action.
+local function door_hand_openable(def)
+	return def and def.on_rightclick ~= nil
+end
+
 -- Locked, owned, and steel doors stay shut. Doors Redo marks a door locked
 -- with owner and a protected door with doors_protected. Area protection is
 -- not a door lock unless mobs_pathfinding_doors_ignore_protection is false.
 local function door_is_locked(x, y, z, node, def)
 	if def and def.protected then return true end
+	if not door_hand_openable(def) then return true end
 	local meta = core.get_meta({x = x, y = y, z = z})
 	if meta then
 		if meta:get_string("owner") ~= "" then return true end
+		if meta:get_string("doors_owner") ~= "" then return true end
 		if meta:get_string("doors_protected") ~= "" then return true end
 	end
 	if not doors_ignore_protection
@@ -220,9 +235,7 @@ local function aabb_blocked(cache, minx, miny, minz, maxx, maxy, maxz)
 end
 
 local function mob_metrics(self)
-	local cb = (self.prop and self.prop.collisionbox) or self.base_colbox
-		or {-0.3, -0.5, -0.3, 0.3, 0.5, 0.3}
-	return cb
+	return mobs_compat.collisionbox(self)
 end
 
 -- Place the mob collision box at cell xz with feet on stand_y.
@@ -836,21 +849,21 @@ local function steer_along_path(self, pos)
 
 	local wp = path[self.pf_index]
 	open_doors_ahead(self, pos, wp, path[self.pf_index + 1])
-	-- Face the current step immediately so Mobs Redo cannot keep walking at the player.
-	self:yaw_to_pos({x = wp.x, y = pos.y, z = wp.z}, 0, 0)
+	-- Face the current step immediately so the mob API cannot keep walking at the player.
+	mobs_compat.face_pos(self, {x = wp.x, y = pos.y, z = wp.z})
 
 	if self.pf_mode == "follow" then
-		self:set_velocity(follow_speed(self))
-		self:set_animation("walk")
+		mobs_compat.set_speed(self, follow_speed(self))
+		mobs_compat.animate(self, "walk")
 	else
-		self:set_velocity(chase_speed(self))
-		self:set_animation("run")
+		mobs_compat.set_speed(self, chase_speed(self))
+		mobs_compat.animate(self, "run")
 	end
 
 	local feet = feet_y(self, pos)
-	if wp.stand_y > feet + 0.45 and self.touching_ground
+	if wp.stand_y > feet + 0.45 and mobs_compat.grounded(self)
 	and horiz_dist(pos, wp) < 1.4 then
-		self:do_jump()
+		mobs_compat.jump(self)
 	end
 
 	self.pathfinding_state = "path"
@@ -972,7 +985,7 @@ end
 
 local function pathfind_step(self, dtime)
 	if not enabled then return end
-	if self.fly or self.swims then return end
+	if mobs_compat.flying(self) or mobs_compat.busy(self) then return end
 	if self.order == "stand" or self.state == "die" then
 		if self.pf_path or (self.pathfinding_state and self.pathfinding_state ~= "") then
 			clear_path_state(self)
@@ -1002,6 +1015,13 @@ local function pathfind_step(self, dtime)
 		return
 	end
 
+	if mobs_compat.holding_attack(self, pos, target) then
+		if self.pf_path or (self.pathfinding_state and self.pathfinding_state ~= "") then
+			clear_path_state(self)
+		end
+		return
+	end
+
 	self.pf_mode = mode
 
 	-- Mobs Redo stops a follower inside reach. Hold that stop every step so
@@ -1010,8 +1030,8 @@ local function pathfind_step(self, dtime)
 		local reach = self.reach or 3
 		if dist3(pos, target) < reach then
 			clear_path_state(self)
-			self:set_velocity(0)
-			self:set_animation("stand")
+			mobs_compat.stop(self)
+			mobs_compat.animate(self, "stand")
 			return
 		end
 	end
@@ -1031,7 +1051,7 @@ local function pathfind_step(self, dtime)
 	if self.pf_path then
 		local dest = self.pf_target
 		local target_moved = dest and (horiz_dist(dest, target) > 2.2 or abs(dest.y - target.y) > 1.2)
-		if self.touching_ground and (target_moved or (self.pf_stuck or 0) >= stuck_time) then
+		if mobs_compat.grounded(self) and (target_moved or (self.pf_stuck or 0) >= stuck_time) then
 			self.pf_next_search = 0
 			maybe_search(self, pos, target)
 		end
@@ -1040,7 +1060,7 @@ local function pathfind_step(self, dtime)
 		end
 	end
 
-	if wants_path(self, pos, target) and self.touching_ground ~= false then
+	if wants_path(self, pos, target) and (self.touching_ground ~= false or mobs_compat.is_mcl_entity(self)) then
 		maybe_search(self, pos, target)
 		if self.pf_path and steer_along_path(self, pos) then
 			return
@@ -1049,22 +1069,20 @@ local function pathfind_step(self, dtime)
 		if self.pathfinding_state == "nopath" then
 			local close = horiz_dist(pos, target) < 3.5
 			if close and target.y > feet_y(self, pos) + 1.5 then
-				self:set_velocity(0)
-				self:set_animation("stand")
+				mobs_compat.stop(self)
+				mobs_compat.animate(self, "stand")
 			end
 		end
 	end
-end
-
-local function is_mobs_redo_mob(def)
-	return def and def.run_velocity and def.walk_velocity
-		and def.set_velocity and def.yaw_to_pos
 end
 
 local function wrap_mob(def)
 	local original_on_step = def.on_step
 
 	def.on_step = function(self, dtime, moveresult)
+		if moveresult then
+			self._mobs_addons_grounded = moveresult.touching_ground and true or false
+		end
 		local result = original_on_step(self, dtime, moveresult)
 		pathfind_step(self, dtime)
 		return result
@@ -1082,7 +1100,7 @@ end)
 core.register_on_mods_loaded(function()
 	local count = 0
 	for name, def in pairs(core.registered_entities) do
-		if is_mobs_redo_mob(def) then
+		if mobs_compat.is_supported_def(name, def) then
 			wrap_mob(def)
 			count = count + 1
 		end
