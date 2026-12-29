@@ -4,6 +4,10 @@ mobs_pathfinding_enable (Enable ground mob pathfinding) bool true
 # Let attacking or following monsters and NPCs open closed wooden doors and similar unlocked doors. Animals never open doors.
 mobs_pathfinding_open_doors (Open closed doors) bool true
 
+# Let monsters and NPCs open unlocked doors inside areas protected by mods such as areas.
+# Locked, owned, and steel doors stay shut either way. Set false to make mobs respect area protection.
+mobs_pathfinding_doors_ignore_protection (Open unlocked doors in protected areas) bool true
+
 # How far, in nodes, a search may travel from the mob.
 mobs_pathfinding_search_range (Path search range) int 22 8 48
 
