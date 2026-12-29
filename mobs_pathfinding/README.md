@@ -13,7 +13,7 @@ This mod watches ground mobs that are attacking or following and, when a straigh
 - Attack mode runs when `state` is `attack` and the target is a living player or another entity with a position.
 - Follow mode runs when `following` is set, the mob is not attacking or running away, and the mob is not ordered to stand. `following` may be a player, a mob ObjectRef, or a mob table with `.object`. A follower uses walk speed and stops inside `reach` instead of pushing into the target.
 - Wandering mobs with neither an attack target nor a follow target are left alone. When attacking or following ends, any leftover path is cleared.
-- A cell is standable when it has a collision surface and the mob's actual collision box fits there. A 2-block-tall opening is treated as open.
+- A cell is standable when it has a collision surface and the mob's actual collision box fits there. A 2-block-tall opening is treated as open. A gap that is flush with the mob on both sides is not used, so a 1-wide mob walks around a 1-wide hole instead of pushing into it. A cell that scrapes a wall on one side stays usable, but the search prefers a route with more clearance and avoids cutting a diagonal wall corner.
 - Non-colliding nodes are ignored. Grass, shrubs, and similar decorations are not obstacles. Thin colliding layers such as snow are walked on as a floor.
 - Neighbours are the four cardinal directions. A neighbour may be up to `mobs_pathfinding_max_step` higher or `mobs_pathfinding_max_drop` lower.
 - A step is allowed only when the collision box can sweep along that travel direction without hitting a wall. A gap that is too narrow for the box is not used.
@@ -25,7 +25,7 @@ This mod watches ground mobs that are attacking or following and, when a straigh
 
 The search is not run every step. A mob keeps its current path until the target moves, the mob gets stuck, or the repath interval elapses. Failed searches wait for a cooldown. A per-step cap limits how many searches the server starts at once.
 
-While a path is active the mob faces the current waypoint, including the first step of a staircase. An attacking mob keeps the speed Mobs Redo already applied for that step. A following mob keeps walk speed. If `mobs_stamina` is enabled, sprint and winded speeds still apply while attacking.
+While a path is active the mob faces the current waypoint, including the first step of a staircase. An attacking mob keeps the speed Mobs Redo already applied for that step. A following mob keeps walk speed. If `mobs_stamina` is enabled, sprint and winded speeds still apply while attacking. If a mob's `do_custom` returns false, Mobs Redo skips the rest of that step and pathfinding leaves the mob alone.
 
 If no path exists, for example a target on a tall pillar, the mob stops searching for a short time and does not keep thrashing against the obstacle.
 
