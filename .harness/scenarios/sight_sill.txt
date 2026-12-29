@@ -1,0 +1,11 @@
+player_name tester
+map sight_sill
+setting mobs_sight_extra_nodes stamina_test:high_glass
+player_pos 2 0.5 0
+spawn mobs_monster:tree_monster 0 1.6 0
+detect
+keep_damage
+wait_player 90
+mark sight_sill start
+hold 12
+mark sight_sill end

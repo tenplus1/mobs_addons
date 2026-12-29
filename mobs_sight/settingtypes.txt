@@ -1,0 +1,8 @@
+# Let Mobs Redo mobs see through glass and similar see-through blocks.
+mobs_sight_enable (See through glass and similar blocks) bool true
+
+# Extra node names that count as see-through, separated by commas.
+mobs_sight_extra_nodes (Extra see-through nodes) string
+
+# Node names that stay opaque even if they would otherwise count as see-through, separated by commas.
+mobs_sight_opaque_nodes (Nodes that stay opaque) string

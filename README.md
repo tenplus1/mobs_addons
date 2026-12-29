@@ -11,6 +11,7 @@ The repository is a Luanti modpack (`modpack.conf` at the root), so it can be cl
 | [`mobs_stamina`](mobs_stamina/) | Gives Mobs Redo monsters a stamina pool so they can sprint while chasing a player and slow down when winded. |
 | [`mobs_health`](mobs_health/) | Lets an admin set Mobs Redo monster health per species for one world, and spawn a single monster with chosen health. |
 | [`mobs_pathfinding`](mobs_pathfinding/) | Lets Mobs Redo ground mobs walk around walls and climb stairs or ledges while attacking or following. Monsters and NPCs can open unlocked doors; animals cannot. |
+| [`mobs_sight`](mobs_sight/) | Lets Mobs Redo mobs see through glass, panes, bars, and fences. Attacks still need a physically clear line, so a mob cannot punch or shoot through a window. |
 
 ## Install
 

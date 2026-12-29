@@ -51,9 +51,12 @@ end
 --   wield <item>                     (player holds this item)
 --   follow player                    (spawned animals follow the player)
 --   attack_entity <entity>           (spawned monsters attack this entity)
+--   detect                           (do not force monsters to attack; they must notice)
+--   keep_damage                      (leave monster damage on and log player health)
 local scenario = {
 	spawns = {}, steps = {}, player_name = "tester", map = "flat",
-	follow_player = false, attack_entity = nil, wield = nil
+	follow_player = false, attack_entity = nil, wield = nil,
+	detect = false, keep_damage = false
 }
 
 local function load_scenario()
@@ -105,11 +108,40 @@ local function load_scenario()
 			scenario.follow_player = (words[2] == "player")
 		elseif word == "attack_entity" then
 			scenario.attack_entity = words[2]
+		elseif word == "detect" then
+			scenario.detect = true
+		elseif word == "keep_damage" then
+			scenario.keep_damage = true
 		end
 	end
 end
 
 load_scenario()
+
+-- Walkable glass whose collision sits in the upper half of the node, so a
+-- low chase ray can miss it while the stock melee ray still hits it.
+core.register_node("stamina_test:high_glass", {
+	description = "High Glass",
+	drawtype = "nodebox",
+	tiles = {"default_glass.png"},
+	use_texture_alpha = "clip",
+	paramtype = "light",
+	sunlight_propagates = true,
+	walkable = true,
+	groups = {cracky = 3, oddly_breakable_by_hand = 3},
+	node_box = {
+		type = "fixed",
+		fixed = {-0.5, 0.0, -0.5, 0.5, 0.5, 0.5}
+	},
+	collision_box = {
+		type = "fixed",
+		fixed = {-0.5, 0.0, -0.5, 0.5, 0.5, 0.5}
+	},
+	selection_box = {
+		type = "fixed",
+		fixed = {-0.5, 0.0, -0.5, 0.5, 0.5, 0.5}
+	}
+})
 
 -- A 0.4-wide slit, narrower than the tree monster collision box.
 core.register_node("stamina_test:narrow_slit", {
@@ -177,6 +209,86 @@ mobs:register_mob("stamina_test:follow_animal", {
 	fear_height = 3
 })
 
+mobs:register_mob("stamina_test:explode_monster", {
+	type = "monster",
+	passive = false,
+	hp_min = 20,
+	hp_max = 20,
+	armor = 100,
+	reach = 3,
+	attack_type = "explode",
+	explosion_radius = 2,
+	explosion_timer = 3,
+	damage = 10,
+	view_range = 15,
+	collisionbox = {-0.3, -0.01, -0.3, 0.3, 0.9, 0.3},
+	visual = "cube",
+	textures = {{"default_obsidian.png"}, {"default_obsidian.png"}, {"default_obsidian.png"},
+		{"default_obsidian.png"}, {"default_obsidian.png"}, {"default_obsidian.png"}},
+	walk_velocity = 1,
+	run_velocity = 2,
+	walk_chance = 0,
+	water_damage = 0,
+	lava_damage = 0,
+	light_damage = 0,
+	fall_damage = 0
+})
+
+-- Foreign mob shaped like VoxeLibre mcl_mobs: do_states takes a second
+-- argument, line_of_sight exists, and there is no stop_attack.
+core.register_entity("stamina_test:foreign_mob", {
+	initial_properties = {
+		physical = true,
+		collide_with_objects = true,
+		collisionbox = {-0.3, 0.0, -0.3, 0.3, 0.9, 0.3},
+		visual = "cube",
+		textures = {"default_clay.png", "default_clay.png", "default_clay.png",
+			"default_clay.png", "default_clay.png", "default_clay.png"}
+	},
+	run_velocity = 1,
+	walk_velocity = 1,
+	_foreign_steps = 0,
+	set_velocity = function(self, v)
+		self.object:set_velocity({x = 0, y = 0, z = 0})
+	end,
+	line_of_sight = function(self, pos1, pos2, stepsize)
+		return true
+	end,
+	do_states = function(self, dtime, player_in_active_range)
+		if player_in_active_range == nil then
+			error("foreign do_states missing second argument")
+		end
+		self._foreign_steps = (self._foreign_steps or 0) + 1
+	end,
+	on_step = function(self, dtime)
+		self:do_states(dtime, true)
+	end,
+	get_staticdata = function()
+		return ""
+	end
+})
+
+mobs:register_mob("stamina_test:flee_animal", {
+	type = "animal",
+	passive = true,
+	hp_min = 20,
+	hp_max = 20,
+	armor = 100,
+	walk_velocity = 2,
+	run_velocity = 3,
+	collisionbox = {-0.35, -0.01, -0.35, 0.35, 0.9, 0.35},
+	visual = "cube",
+	textures = {{"default_grass.png"}, {"default_grass.png"}, {"default_grass.png"},
+		{"default_grass.png"}, {"default_grass.png"}, {"default_grass.png"}},
+	walk_chance = 0,
+	view_range = 16,
+	runaway_from = {"player"},
+	water_damage = 0,
+	lava_damage = 0,
+	light_damage = 0,
+	fall_damage = 0
+})
+
 mobs:register_mob("stamina_test:stand_animal", {
 	type = "animal",
 	passive = true,
@@ -214,7 +326,7 @@ local door_watch = nil
 
 local function open_log()
 	log = io.open(dir .. "/mob_log.csv", "w")
-	log:write("time,id,entity,type,x,y,z,moved_speed,velocity,mob_state,stamina_state,stamina,run_velocity,base_run,attack,px,py,pz,pathing,door_node,door_open,event\n")
+	log:write("time,id,entity,type,x,y,z,moved_speed,velocity,mob_state,stamina_state,stamina,run_velocity,base_run,attack,px,py,pz,pathing,door_node,door_open,php,event\n")
 	log:flush()
 end
 
@@ -321,6 +433,10 @@ local function build_map(name)
 	local air = core.get_content_id("air")
 	local stone = core.get_content_id("default:stone")
 	local glass = core.get_content_id("default:glass")
+	local pane_name = core.registered_nodes["xpanes:pane_flat"] and "xpanes:pane_flat" or "default:glass"
+	local pane = core.get_content_id(pane_name)
+	local high_glass = core.get_content_id("stamina_test:high_glass")
+	local slab = core.get_content_id("stairs:slab_stone")
 	local stair = core.get_content_id("stairs:stair_stone")
 	local snow = core.get_content_id("default:snow")
 	local grass_plant = core.get_content_id("default:grass_5")
@@ -371,8 +487,24 @@ local function build_map(name)
 		-- 2-block-tall, 1-block-wide hole offset to +z.
 		set_node(data, a, 4, 1, 3, air)
 		set_node(data, a, 4, 2, 3, air)
-	elseif name == "glass_wall" then
+	elseif name == "glass_wall" or name == "sight_glass" then
 		fill_box(data, a, 4, 1, -3, 4, 3, 3, glass)
+	elseif name == "sight_stone" then
+		fill_box(data, a, 4, 1, -3, 4, 3, 3, stone)
+	elseif name == "sight_glass_reach" then
+		fill_box(data, a, 1, 1, -4, 1, 3, 4, glass)
+	elseif name == "sight_pane_reach" then
+		fill_box(data, a, 1, 1, -4, 1, 3, 4, pane)
+	elseif name == "sight_sealed" then
+		-- Player stands inside a closed glass box with no way in.
+		fill_box(data, a, 7, 1, -1, 9, 3, 1, glass)
+		fill_box(data, a, 8, 1, 0, 8, 2, 0, air)
+	elseif name == "sight_sill" then
+		-- Half-height stone sill with glass only in the upper half of the
+		-- node above. The low chase ray can clear the sill while the stock
+		-- melee ray still hits the glass.
+		fill_box(data, a, 1, 1, -6, 1, 1, 6, slab)
+		fill_box(data, a, 1, 2, -6, 1, 2, 6, high_glass)
 	elseif name == "pillar" then
 		fill_box(data, a, 0, 1, 0, 0, 12, 0, stone)
 	elseif name == "decor" then
@@ -502,6 +634,10 @@ end
 
 local function keep_player_alive(p)
 	if not p then return end
+	if scenario.keep_damage then
+		if p:get_hp() < 8 then p:set_hp(20) end
+		return
+	end
 	if p:get_hp() < 20 then p:set_hp(20) end
 	p:set_armor_groups({immortal = 1})
 end
@@ -551,7 +687,7 @@ local function start_monster_chase()
 		end
 		return
 	end
-	if scenario.follow_player then return end
+	if scenario.follow_player or scenario.detect then return end
 	for _, obj in ipairs(core.get_objects_inside_radius({x = 0, y = 2, z = 0}, 80)) do
 		local ent = obj:get_luaentity()
 		if ent and ent.type == "monster" and ent.do_attack then
@@ -592,7 +728,9 @@ local function start_scenario()
 			local ent = obj:get_luaentity()
 			if ent and ent.type == "monster" then
 				ent.attack_animals = scenario.attack_entity and true or false
-				ent.damage = 0
+				if not scenario.keep_damage then
+					ent.damage = 0
+				end
 				ent.light_damage = 0
 			end
 			if ent and ent.name == "stamina_test:stand_animal" then
@@ -627,7 +765,7 @@ local function begin_step()
 		move_duration = step.time
 	elseif step.kind == "mark" then
 		if log then
-			log:write(string.format("%.2f,,,,,,,,,,,,,,,,,,,,,mark: %s\n", elapsed, step.text))
+			log:write(string.format("%.2f,,,,,,,,,,,,,,,,,,,,,,mark: %s\n", elapsed, step.text))
 		end
 	end
 end
@@ -702,14 +840,15 @@ local function log_mobs(dtime)
 				door_node = core.get_node(door_watch).name
 				door_open = door_is_open_at(door_watch) and "1" or "0"
 			end
+			local php = p and p:get_hp() or 0
 			log:write(string.format(
-				"%.2f,%s,%s,%s,%.2f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s,%.3f,%s,%s,%.2f,%.2f,%.2f,%s,%s,%s,\n",
+				"%.2f,%s,%s,%s,%.2f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s,%.3f,%s,%s,%.2f,%.2f,%.2f,%s,%s,%s,%s,\n",
 				elapsed, id, ent.name or "?", ent.type or "?", pos.x, pos.y, pos.z,
 				moved, horizontal_speed(obj:get_velocity() or {x = 0, y = 0, z = 0}),
 				tostring(ent.state), tostring(ent.stamina_state or ""),
 				ent.stamina and string.format("%.1f", ent.stamina) or "",
 				ent.run_velocity, ent.stamina_base_run and string.format("%.3f", ent.stamina_base_run) or "",
-				attacking, ppos.x, ppos.y, ppos.z, pathing, door_node, door_open))
+				attacking, ppos.x, ppos.y, ppos.z, pathing, door_node, door_open, php))
 		end
 	end
 	log:flush()

@@ -1,0 +1,9 @@
+player_name tester
+map flat
+player_pos 0 0.5 0
+spawn stamina_test:foreign_mob 0 0.6 3
+detect
+wait_player 90
+mark sight_foreign start
+hold 6
+mark sight_foreign end
